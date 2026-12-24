@@ -1,0 +1,29 @@
+{
+  "formato": "9:16",
+  "marca": "ninguna",
+  "audio": "assets/master.wav",
+  "subtitulos": true,
+  "tomas": [
+    {
+      "id": "inicio",
+      "componente": "titulo",
+      "params": {
+        "titulo": "Título",
+        "subtitulo": "Contexto"
+      },
+      "duration": 2
+    },
+    {
+      "id": "archivo",
+      "src": "assets/fotos/imagen.jpg",
+      "credito": "Autor y licencia por completar",
+      "duration": 3
+    },
+    {
+      "id": "clip",
+      "src": "assets/clips_3d/plano.mp4",
+      "duration": 4
+    }
+  ],
+  "estilo": 1
+}

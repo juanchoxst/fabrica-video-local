@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hook automático de seguridad y pruebas (activado vía `git config core.hooksPath .githooks`).
+set -e
+python -B herramientas/auditar_repo.py --con-tests

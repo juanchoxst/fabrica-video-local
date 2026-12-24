@@ -1,0 +1,881 @@
+{
+  "version": "4.0.0",
+  "motor_base": "HyperFrames 0.10.37 + GSAP 3.15.1 + SVG + Three.js + Look Packs",
+  "componentes": [
+    {
+      "id": "dramatic_counter",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 2.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "valor": null,
+        "subtitulo": null,
+        "color": "#FACC15",
+        "fondo_opacidad": 0.88
+      },
+      "legado": true
+    },
+    {
+      "id": "historical_date",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "etiqueta": null,
+        "titulo": null,
+        "color_tag": "#B91C1C"
+      },
+      "legado": true
+    },
+    {
+      "id": "archive_photo_card",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4.5,
+      "recursos_requeridos": [
+        "imagen"
+      ],
+      "parametros": {
+        "imagen": null,
+        "credito": null,
+        "posicion": "top-left",
+        "ancho": 470
+      },
+      "legado": true
+    },
+    {
+      "id": "archive_photo_full",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 2.5,
+      "recursos_requeridos": [
+        "imagen"
+      ],
+      "parametros": {
+        "imagen": null,
+        "credito": null,
+        "zoom_inicio": 1.04,
+        "zoom_fin": 1.12
+      },
+      "legado": true
+    },
+    {
+      "id": "callout_metric",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "subtitulo": null,
+        "color_acento": "#38BDF8"
+      },
+      "legado": true
+    },
+    {
+      "id": "radio_communication",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 2.8,
+      "recursos_requeridos": [],
+      "parametros": {
+        "emisor": null,
+        "mensaje": null,
+        "color": "#22C55E"
+      },
+      "legado": true
+    },
+    {
+      "id": "route_overlay",
+      "version": "1.0",
+      "categoria": "geography",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.3,
+      "recursos_requeridos": [],
+      "parametros": {
+        "transform": null,
+        "path_d": null,
+        "origen": null,
+        "destino": null,
+        "etiqueta_ruta": null
+      },
+      "legado": true
+    },
+    {
+      "id": "distance_marker",
+      "version": "1.0",
+      "categoria": "geography",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.2,
+      "recursos_requeridos": [],
+      "parametros": {
+        "transform": null,
+        "p1": null,
+        "p2": null,
+        "badge_superior": null,
+        "badge_inferior": null
+      },
+      "legado": true
+    },
+    {
+      "id": "object_measurement",
+      "version": "1.0",
+      "categoria": "technical",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "altura": null,
+        "unidad": null,
+        "referencia": null,
+        "nota": "ESQUEMA ILUSTRATIVO, SIN ESCALA"
+      },
+      "legado": true
+    },
+    {
+      "id": "trajectory_comparison",
+      "version": "1.0",
+      "categoria": "technical",
+      "motor": "svg",
+      "coste_computacional": "bajo",
+      "duracion_default": 8.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "kicker": null,
+        "titulo": null,
+        "nota_escala": "ESQUEMA ILUSTRATIVO, SIN ESCALA",
+        "etiqueta_obstaculo": null,
+        "distancia": null,
+        "destino": null,
+        "resumen_principal": null,
+        "resumen_sub": null,
+        "fuente": null
+      },
+      "legado": true
+    },
+    {
+      "id": "blackout",
+      "version": "1.0",
+      "categoria": "transition",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 1.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "fade_in": 0.04,
+        "fade_out": 0.1
+      }
+    },
+    {
+      "id": "memorial_plate",
+      "version": "1.0",
+      "categoria": "documentary",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "linea_1": null,
+        "linea_2": null,
+        "fecha": null
+      },
+      "legado": true
+    },
+    {
+      "id": "titulo",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "subtitulo": null
+      }
+    },
+    {
+      "id": "cita",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "texto": null,
+        "fuente": null
+      }
+    },
+    {
+      "id": "progreso",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "valor": null,
+        "titulo": null
+      }
+    },
+    {
+      "id": "comparacion",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "izquierda": null,
+        "derecha": null
+      }
+    },
+    {
+      "id": "secuencia",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "pasos": null
+      }
+    },
+    {
+      "id": "grafico_barras",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "datos": null
+      }
+    },
+    {
+      "id": "imagen",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "imagen": null,
+        "credito": null
+      }
+    },
+    {
+      "id": "capitulo",
+      "version": "1.0",
+      "categoria": "editorial",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "numero": null,
+        "titulo": null
+      }
+    },
+    {
+      "id": "foto_25d",
+      "version": "1.0",
+      "categoria": "documental_pro",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [
+        "fondo"
+      ],
+      "parametros": {
+        "fondo": null,
+        "credito": null,
+        "sujeto": "",
+        "etiqueta": "",
+        "titular": "",
+        "nota_margen": "",
+        "direccion": "acercar",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "documento_resaltado",
+      "version": "1.1",
+      "categoria": "documental_pro",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "fuente": null,
+        "frase_clave": null,
+        "extracto_antes": "",
+        "extracto_despues": "",
+        "fecha": "",
+        "imagen_fondo": "",
+        "transicion": "",
+        "color_resaltado": ""
+      }
+    },
+    {
+      "id": "evidencia_split",
+      "version": "1.1",
+      "categoria": "documental_pro",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [
+        "imagen_a",
+        "imagen_b"
+      ],
+      "parametros": {
+        "imagen_a": null,
+        "etiqueta_a": null,
+        "credito_a": null,
+        "imagen_b": null,
+        "etiqueta_b": null,
+        "credito_b": null,
+        "titulo": "",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "dato_sobre_evidencia",
+      "version": "1.1",
+      "categoria": "documental_pro",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4.5,
+      "recursos_requeridos": [
+        "imagen"
+      ],
+      "parametros": {
+        "imagen": null,
+        "credito": null,
+        "valor": null,
+        "contexto": null,
+        "etiqueta": "",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "cronologia_visual",
+      "version": "1.1",
+      "categoria": "documental_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 6.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "hitos": null,
+        "titulo": "",
+        "imagen_fondo": "",
+        "credito": "",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "nota_manuscrita",
+      "version": "1.0",
+      "categoria": "documental_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "texto": null,
+        "subtexto": "",
+        "posicion": "arriba-izq",
+        "imagen": "",
+        "credito": "",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "ficha_expediente",
+      "version": "1.0",
+      "categoria": "documental_pro",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "codigo": null,
+        "titulo": null,
+        "datos": null,
+        "sello": "VERIFICADO",
+        "imagen": "",
+        "credito": "",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "cortinilla_chicote",
+      "version": "1.0",
+      "categoria": "documental_pro",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 0.7,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titular": null,
+        "etiqueta": "",
+        "direccion": "izq",
+        "acento": ""
+      }
+    },
+    {
+      "id": "plano_tecnico_svg",
+      "version": "1.0",
+      "categoria": "documental_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [
+        "svg"
+      ],
+      "parametros": {
+        "svg": null,
+        "titulo": null,
+        "credito": null,
+        "codigo": "PLANO TÉCNICO · SCULTA",
+        "escala": "",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "narrativa_escena_svg",
+      "version": "1.0",
+      "categoria": "narrativa_2d",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.0,
+      "recursos_requeridos": [
+        "escena_svg"
+      ],
+      "parametros": {
+        "escena_svg": null,
+        "pastillas": [],
+        "movimiento": "zoom_suave",
+        "atmosfera": "ninguna",
+        "pie": "",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "narrativa_nivel",
+      "version": "1.0",
+      "categoria": "narrativa_2d",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 2.4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "numero": null,
+        "titulo": null,
+        "etiqueta": "NIVEL",
+        "subtitulo": "",
+        "color_fondo": "#D5DAE1",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "narrativa_ticket",
+      "version": "1.0",
+      "categoria": "narrativa_2d",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 6.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "filas": null,
+        "sello_texto": null,
+        "subtitulo": "",
+        "encabezado_izq": "",
+        "encabezado_der": "",
+        "resumen_etiqueta": "RESULTADO",
+        "sello_sub": "",
+        "sello_color": "",
+        "nota_pie": "",
+        "imagen_fondo": "",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "narrativa_factura_split",
+      "version": "1.0",
+      "categoria": "narrativa_2d",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "doc_a": null,
+        "doc_b": null,
+        "titulo": "",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "narrativa_reloj",
+      "version": "1.0",
+      "categoria": "narrativa_2d",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "hora": null,
+        "etiqueta": "MOMENTO CLAVE",
+        "subtitulo": "",
+        "modo": "celular",
+        "atmosfera": "ninguna",
+        "pastillas": [],
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "narrativa_pantalla_datos",
+      "version": "1.0",
+      "categoria": "narrativa_2d",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "barras": null,
+        "pie": "",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "contador_pro",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "valor": null,
+        "prefijo": "",
+        "sufijo": "",
+        "decimales": 0,
+        "etiqueta": "",
+        "subtitulo": "",
+        "comparar_valor": "",
+        "comparar_etiqueta": "ANTES",
+        "delta": "",
+        "fuente": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "barras_anotadas",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.8,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "barras": null,
+        "subtitulo": "",
+        "sufijo": "",
+        "apunte_titulo": "",
+        "apunte_detalle": "",
+        "fuente": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "grafico_linea_vivo",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "puntos": null,
+        "subtitulo": "",
+        "unidad": "",
+        "fuente": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "grafico_donut",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "segmentos": null,
+        "centro_valor": "",
+        "centro_etiqueta": "",
+        "fuente": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "tachar_reemplazar",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.8,
+      "recursos_requeridos": [],
+      "parametros": {
+        "antes": null,
+        "despues": null,
+        "etiqueta": "",
+        "color_tacha": "",
+        "fuente": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "diagrama_flujo_vivo",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 5.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "nodos": null,
+        "modo": "pipeline",
+        "fuente": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "cortina_antes_despues",
+      "version": "1.0",
+      "categoria": "motion_pro",
+      "motor": "gsap",
+      "coste_computacional": "bajo",
+      "duracion_default": 4.8,
+      "recursos_requeridos": [],
+      "parametros": {
+        "etiqueta_a": null,
+        "etiqueta_b": null,
+        "imagen_a": "",
+        "imagen_b": "",
+        "texto_a": "",
+        "texto_b": "",
+        "titulo": "",
+        "credito": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": "",
+        "acento_2": ""
+      }
+    },
+    {
+      "id": "aroll_checklist",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "items": null,
+        "titulo": "CLAVES",
+        "tiempos": [],
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "aroll_sello_impacto",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 2.2,
+      "recursos_requeridos": [],
+      "parametros": {
+        "texto": null,
+        "subtexto": "",
+        "color": "#EF4444",
+        "rotacion_deg": -8.0,
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "aroll_apunte_flecha",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "texto": null,
+        "objetivo_x": 0.56,
+        "objetivo_y": 0.44,
+        "nota_x": 0.14,
+        "nota_y": 0.22,
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "aroll_cuenta_flip",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 2.4,
+      "recursos_requeridos": [],
+      "parametros": {
+        "pasos": [
+          "3",
+          "2",
+          "1"
+        ],
+        "etiqueta": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "aroll_tarjeta_cristal",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "svg",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 4.0,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titulo": null,
+        "valor": null,
+        "prefijo": "",
+        "sufijo": "",
+        "delta": "",
+        "serie": [
+          18,
+          26,
+          24,
+          42,
+          65,
+          88
+        ],
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "aroll_comentario_pop",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.8,
+      "recursos_requeridos": [],
+      "parametros": {
+        "autor": null,
+        "texto": null,
+        "avatar_texto": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    },
+    {
+      "id": "aroll_titular_split",
+      "version": "1.0",
+      "categoria": "aroll_efectos",
+      "motor": "gsap",
+      "coste_computacional": "muy_bajo",
+      "duracion_default": 3.5,
+      "recursos_requeridos": [],
+      "parametros": {
+        "titular": null,
+        "etiqueta": "",
+        "subtitulo": "",
+        "nivel_motion": "medio",
+        "transicion": "",
+        "acento": ""
+      }
+    }
+  ]
+}

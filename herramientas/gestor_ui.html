@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Gestor Central del Estudio</title>
+<style>
+__FONT_FACES__
+:root {
+  --bg:#090d12; --bg2:#101720; --card:#141d28; --line:#233244;
+  --ink:#f2f5f9; --muted:#93a6bc; --acc:#e8c56e; --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 12% 0%,#152232 0%,var(--bg) 52%);color:var(--ink);font:14px/1.45 "JV_PlusJakarta",system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:1440px;margin:0 auto;padding:24px 26px 48px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.brand h1{margin:0;font-family:"JV_SpaceGrotesk",system-ui,sans-serif;font-size:28px;letter-spacing:-.02em}
+.brand small{color:var(--acc);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:11px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:128px}
+.stat strong{display:block;font-size:18px;font-family:"JV_JetBrainsMono",monospace;color:var(--acc)}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+nav{display:flex;gap:8px;margin:18px 0 20px;flex-wrap:wrap}
+.tab{background:var(--bg2);color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:700}
+.tab.active{background:var(--acc);color:#0b1017;border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.card-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.card h3{margin:0;font-size:17px;word-break:break-word}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#1d2b3b;color:#d6e4f2;border:1px solid #2b3f56}
+.badge.ok{background:#0e3328;color:var(--ok);border-color:#1c5f4b}
+.badge.warn{background:#3a2b0d;color:var(--warn);border-color:#694d14}
+.badge.bad{background:#3d161b;color:var(--bad);border-color:#6e242c}
+.fases{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.fase{text-align:center;font-size:10px;font-weight:700;padding:5px 2px;border-radius:6px;background:#0e141d;color:#62758a;border:1px solid #1e2a38}
+.fase.on{background:#12332a;color:#6ee7b7;border-color:#1d5c49}
+.meta{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+button.btn{background:#1c2938;color:var(--ink);border:1px solid #2f445c;border-radius:7px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}
+button.btn:hover{border-color:var(--acc);color:var(--acc)}
+button.btn.primary{background:var(--acc);color:#0b1017;border-color:var(--acc)}
+button.btn.danger{background:#2e1419;color:#fca5a5;border-color:#7f2a35}
+button.btn.danger:hover{background:#4a1b24;color:#fecaca;border-color:var(--bad)}
+.clean-box{margin-top:18px;padding:16px;border-radius:12px;background:#0e1520;border:1px solid #2b3f56}
+.clean-box h3{margin:0 0 8px 0}
+.clean-box p{margin:0 0 12px 0;color:var(--muted);font-size:13px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:16px}
+label.field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:var(--muted)}
+input,select{background:#0d141d;color:var(--ink);border:1px solid #2d4057;border-radius:8px;padding:9px 11px;font:inherit}
+.console{margin-top:18px;background:#070a0f;border:1px solid var(--line);border-radius:10px;padding:14px;font-family:"JV_JetBrainsMono",monospace;font-size:12px;white-space:pre-wrap;max-height:260px;overflow:auto;color:#cfe2f7}
+.lp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:14px}
+.lp-card{border-radius:12px;padding:18px;border:1px solid rgba(255,255,255,0.14);display:flex;flex-direction:column;gap:8px}
+.lp-title{font-size:24px;line-height:1.06}
+.lp-body{font-size:13px;opacity:.9}
+.lp-mono{font-size:11px;opacity:.82;letter-spacing:.05em}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <small>CENTRO DE CONTROL LOCAL · 0 TOKENS · 5 ESTILOS REALES</small>
+      <h1>Gestor de Vídeos del Estudio</h1>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <nav>
+    <button class="tab active" data-tab="proyectos">Proyectos</button>
+    <button class="tab" data-tab="storyboard">Storyboard</button>
+    <button class="tab" data-tab="nuevo">Nuevo Proyecto</button>
+    <button class="tab" data-tab="estilos">Estilos &amp; Look Packs</button>
+    <button class="tab" data-tab="salud">Salud &amp; Herramientas</button>
+    <button class="tab" id="btn-refrescar" style="margin-left:auto">Actualizar</button>
+  </nav>
+
+  <section id="view-proyectos">
+    <div class="grid" id="proyectos-grid"></div>
+  </section>
+
+  <section id="view-storyboard" class="hidden">
+    <div class="panel" id="storyboard-box">
+      <p style="color:var(--muted);margin:0">Pulsa <strong>Storyboard</strong> en cualquier tarjeta de proyecto para inspeccionar sus hechos, realidad visual, guion, planos y capturas.</p>
+    </div>
+  </section>
+
+  <section id="view-nuevo" class="hidden">
+    <div class="panel">
+      <h2 style="margin-top:0">Crear nuevo proyecto con arquitectura completa</h2>
+      <p style="color:var(--muted);margin-top:0">Crea carpeta en <code>proyectos/</code>, base offline HyperFrames con las 16 fuentes OFL, <code>hechos.json</code> (con bloque <code>realidad_visual</code>) y <code>guion.json</code> listos para STOP GATE #1.</p>
+      <div class="form-grid">
+        <label class="field">Slug del proyecto
+          <input id="f-nombre" placeholder="ej. 2026-12-18_historia_real"/>
+        </label>
+        <label class="field">Tema / Título breve
+          <input id="f-tema" placeholder="ej. La historia detrás de..."/>
+        </label>
+        <label class="field">Estilo Maestro
+          <select id="f-estilo"></select>
+        </label>
+        <label class="field">Look Pack (Dirección de Arte)
+          <select id="f-pack"></select>
+        </label>
+        <label class="field">Formato
+          <select id="f-formato">
+            <option value="9x16">Short / Reel / TikTok (9:16 · 1080×1920)</option>
+            <option value="16x9">YouTube 4K (16:9 · 3840×2160)</option>
+          </select>
+        </label>
+        <label class="field">Marca
+          <select id="f-marca"></select>
+        </label>
+      </div>
+      <button class="btn primary" id="btn-crear" style="padding:10px 18px;font-size:13px">Crear proyecto ahora</button>
+    </div>
+  </section>
+
+  <section id="view-estilos" class="hidden">
+    <div class="panel" style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <h2 style="margin:0">5 Estilos Reales (Fuente viva: catalogo_maestro.json)</h2>
+        <div class="badges">
+          <a class="badge" href="/catalogo/mezclador.html" target="_blank" style="text-decoration:none">Abrir mezclador ↗</a>
+        </div>
+      </div>
+      <div class="grid" id="estilos-grid" style="margin-top:14px"></div>
+    </div>
+    <div class="panel">
+      <h2 style="margin:0">5 Look Packs de Dirección de Arte (con tipografía local en vivo)</h2>
+      <div class="lp-grid" id="packs-grid"></div>
+    </div>
+  </section>
+
+  <section id="view-salud" class="hidden">
+    <div class="panel">
+      <h2 style="margin-top:0">Estado técnico, motores y mantenimiento</h2>
+      <div class="badges" id="tools-badges" style="margin-bottom:16px"></div>
+      <div class="actions">
+        <button class="btn primary" onclick="accionGlobal('tests')">Correr pruebas unitarias</button>
+        <button class="btn" onclick="accionGlobal('auditar_repo')">Auditar privacidad Git</button>
+        <button class="btn" onclick="accionGlobal('abrir_exportaciones')">Abrir carpeta de Exportaciones (afuera)</button>
+      </div>
+      <div class="clean-box">
+        <h3>Limpieza segura de espacio (NUNCA borra tus Exportaciones finales de afuera)</h3>
+        <p>Toda limpieza aquí protege 100 % tu carpeta externa de videos finales (<code>... - Exportaciones</code>), tu banco de voces Qwen, tus modelos IA y el código del estudio.</p>
+        <div class="actions">
+          <button class="btn" onclick="accionGlobal('cache_global_simular')">Calcular basura / caché</button>
+          <button class="btn" onclick="vaciarCacheGlobal()">Vaciar solo caché temporal</button>
+          <button class="btn danger" onclick="limpiarTodoTrabajo()">Borrar TODOS los proyectos + caché</button>
+        </div>
+      </div>
+      <h3 style="margin-top:20px">Banco de tipografías OFL disponibles</h3>
+      <div class="badges" id="fonts-badges"></div>
+    </div>
+  </section>
+
+  <div class="console" id="consola">Listo. Selecciona una acción sobre cualquier proyecto o crea uno nuevo.</div>
+</div>
+
+<script>
+const CSRF = __CSRF_TOKEN__;
+let STATE = null;
+
+function log(txt) {
+  const el = document.getElementById("consola");
+  el.textContent = "[" + new Date().toLocaleTimeString() + "] " + txt;
+}
+
+async function api(url, body) {
+  const opts = body
+    ? { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF": CSRF }, body: JSON.stringify(body) }
+    : { method: "GET" };
+  const r = await fetch(url, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+
+function render() {
+  const t = STATE.totales;
+  document.getElementById("stats").innerHTML = `
+    <div class="stat"><strong>${t.proyectos}</strong><span>Proyectos</span></div>
+    <div class="stat"><strong>${t.exportados}</strong><span>Exportados</span></div>
+    <div class="stat"><strong>${t.peso_mib} MiB</strong><span>En disco</span></div>
+    <div class="stat"><strong style="color:${t.recuperable_mib > 25 ? 'var(--warn)' : 'var(--ok)'}">${t.recuperable_mib} MiB</strong><span>Recuperable</span></div>
+  `;
+
+  const grid = document.getElementById("proyectos-grid");
+  grid.innerHTML = "";
+  for (const p of STATE.proyectos) {
+    const f = p.fases;
+    const card = document.createElement("div");
+    card.className = "card";
+    const recBadge = p.recuperable_mib > 1
+      ? `<span class="badge warn">${p.recuperable_mib} MiB temp</span>`
+      : `<span class="badge ok">Limpio</span>`;
+    const rvBadge = p.realidad_visual
+      ? `<span class="badge ok">RV verificada</span>`
+      : `<span class="badge">Sin RV</span>`;
+    const exps = p.exportaciones.map(e => `${e.archivo} (${e.mib} MiB)`).join(" · ") || "Sin exportaciones aún";
+    card.innerHTML = `
+      <div class="card-top">
+        <div>
+          <h3>${p.nombre}</h3>
+          <div class="meta"><span>${p.formato} · ${p.escenas} planos · ${p.duracion_s ? p.duracion_s + ' s' : 'sin plan'}</span></div>
+        </div>
+        ${recBadge}
+      </div>
+      <div class="badges">
+        <span class="badge">Estilo: ${p.estilo_nombre}</span>
+        <span class="badge">Pack: ${p.look_pack}</span>
+        <span class="badge">Marca: ${p.marca}</span>
+        ${rvBadge}
+      </div>
+      <div class="fases">
+        <div class="fase ${f.hechos?'on':''}">Hechos</div>
+        <div class="fase ${f.guion?'on':''}">Guion</div>
+        <div class="fase ${f.audio?'on':''}">Audio</div>
+        <div class="fase ${f.plan?'on':''}">Plan</div>
+        <div class="fase ${f.montaje?'on':''}">Montaje</div>
+        <div class="fase ${f.exportado?'on':''}">MP4</div>
+      </div>
+      <div class="meta">
+        <span>Peso: <strong>${p.peso_mib} MiB</strong> · ${p.actualizado}</span>
+        <span>${exps}</span>
+      </div>
+      ${p.error ? `<div class="badge bad">${p.error}</div>` : ""}
+      <div class="actions">
+        <button class="btn primary" onclick="verStoryboard('${p.nombre}')">Storyboard</button>
+        <button class="btn" onclick="accionProyecto('previsualizar','${p.nombre}')">Previsualizar</button>
+        <button class="btn" onclick="accionProyecto('validar','${p.nombre}')">Validar</button>
+        <button class="btn" onclick="accionProyecto('qa_hf','${p.nombre}')">QA HF</button>
+        <button class="btn" onclick="accionProyecto('compilar','${p.nombre}')">Compilar</button>
+        ${p.recuperable_archivos > 0 ? `<button class="btn" onclick="accionProyecto('limpiar_temporales','${p.nombre}')">Limpiar ${p.recuperable_mib} MiB</button>` : ""}
+        <button class="btn" onclick="accionProyecto('abrir_carpeta','${p.nombre}')">Carpeta</button>
+        <button class="btn danger" onclick="borrarProyecto('${p.nombre}', ${p.peso_mib}, ${p.exportaciones.length})">Borrar</button>
+      </div>
+    `;
+    grid.append(card);
+  }
+
+  const selEst = document.getElementById("f-estilo");
+  selEst.innerHTML = STATE.estilos_maestros.map(e => `<option value="${e.id}">#${e.id} · ${e.nombre}</option>`).join("");
+  const selPack = document.getElementById("f-pack");
+  selPack.innerHTML = STATE.look_packs.map(p => `<option value="${p.id}">${p.nombre} (${p.transicion})</option>`).join("");
+  const selMarca = document.getElementById("f-marca");
+  selMarca.innerHTML = STATE.marcas.map(m => `<option value="${m}">${m}</option>`).join("");
+
+  document.getElementById("estilos-grid").innerHTML = STATE.estilos_maestros.map(e => `
+    <div class="card">
+      <div class="badges"><span class="badge ok">#${e.id}</span><span class="badge">${e.tag}</span></div>
+      <h3>${e.nombre}</h3>
+      <div style="color:var(--muted);font-size:13px">${e.resumen}</div>
+      <div class="meta"><span>Motores: ${e.motores.join(" · ")}</span></div>
+    </div>
+  `).join("");
+
+  document.getElementById("packs-grid").innerHTML = STATE.look_packs.map(p => `
+    <div class="lp-card" style="background:linear-gradient(155deg,${p.fondo},${p.fondo_sec});color:${p.tinta};border-top:4px solid ${p.acento}">
+      <div class="lp-mono" style="font-family:${p.fuente_mono};color:${p.acento}">${p.id.toUpperCase()} · ${p.transicion}</div>
+      <div class="lp-title" style="font-family:${p.fuente_titulo}">${p.nombre}</div>
+      <div class="lp-body" style="font-family:${p.fuente_cuerpo}">${p.descripcion}</div>
+      <div style="font-family:${p.fuente_mano};font-size:20px;color:${p.acento_2}">Nota visual de prueba · 100% local</div>
+    </div>
+  `).join("");
+
+  document.getElementById("tools-badges").innerHTML = Object.entries(STATE.herramientas)
+    .map(([k,v]) => `<span class="badge ${v?'ok':'bad'}">${k}: ${v?'OK':'FALTA'}</span>`).join("");
+  document.getElementById("fonts-badges").innerHTML = STATE.fuentes
+    .map(f => `<span class="badge ${f.disponible?'ok':'bad'}" style="font-family:'${f.familia}',sans-serif">${f.familia} (${f.rol})</span>`).join("");
+}
+
+async function cargar() {
+  try {
+    STATE = await api("/api/estado");
+    render();
+  } catch (e) {
+    log("Error cargando estado: " + e.message);
+  }
+}
+
+async function accionProyecto(accion, nombre) {
+  log(`Ejecutando ${accion} en ${nombre}...`);
+  try {
+    const res = await api("/api/accion", { accion, proyecto: nombre });
+    log((res.ok ? "[OK] " : "[FALLO] ") + res.salida);
+    if (accion === "limpiar_temporales" || accion === "compilar") cargar();
+  } catch (e) {
+    log("[ERROR] " + e.message);
+  }
+}
+
+async function accionGlobal(accion, confirmacion = "") {
+  log(`Ejecutando ${accion}...`);
+  try {
+    const res = await api("/api/global", { accion, confirmacion });
+    log((res.ok ? "[OK] " : "[FALLO] ") + res.salida);
+    if (accion === "cache_global_vaciar" || accion === "limpiar_todo_trabajo") cargar();
+  } catch (e) {
+    log("[ERROR] " + e.message);
+  }
+}
+
+async function vaciarCacheGlobal() {
+  const ok = prompt(
+    "Esto vaciará SOLO archivos temporales regenerables (__pycache__, capturas HF, caché Qwen).\n" +
+    "CONSERVA tus proyectos, voces, modelos y Exportaciones finales de afuera.\n\n" +
+    "Escribe VACIAR para confirmar:"
+  );
+  if (ok === null) return;
+  await accionGlobal("cache_global_vaciar", ok.trim());
+}
+
+async function limpiarTodoTrabajo() {
+  const ok = prompt(
+    "LIMPIEZA COMPLETA DE TRABAJO:\n" +
+    "• BORRA todas las carpetas dentro de proyectos/ y la caché temporal.\n" +
+    "• CONSERVA 100 % INTACTOS tus videos finales de la carpeta externa (... - Exportaciones), tus voces Qwen y modelos IA.\n\n" +
+    "Escribe LIMPIAR TODO para confirmar:"
+  );
+  if (ok === null) return;
+  await accionGlobal("limpiar_todo_trabajo", ok.trim());
+}
+
+async function borrarProyecto(nombre, mib, numExp) {
+  const aviso = numExp > 0
+    ? `Este proyecto YA tiene ${numExp} MP4 en tu carpeta externa de Exportaciones (que NO se tocará).`
+    : `AVISO: no se detectaron MP4 exportados para este proyecto en la carpeta externa.`;
+  const escrito = prompt(
+    `Borrar carpeta de trabajo proyectos/${nombre} (${mib} MiB).\n${aviso}\n\n` +
+    `Tu carpeta externa de Exportaciones NUNCA se borra.\n` +
+    `Escribe exactamente el nombre del proyecto (${nombre}) para confirmar:`
+  );
+  if (escrito === null) return;
+  log(`Borrando proyecto ${nombre}...`);
+  try {
+    const res = await api("/api/accion", { accion: "borrar_proyecto", proyecto: nombre, confirmacion: escrito.trim() });
+    log((res.ok ? "[OK] " : "[FALLO] ") + res.salida);
+    cargar();
+  } catch (e) {
+    log("[ERROR] " + e.message);
+  }
+}
+
+async function verStoryboard(nombre) {
+  log("Cargando storyboard de " + nombre + "...");
+  try {
+    const d = await api("/api/proyecto/" + encodeURIComponent(nombre));
+    const rv = d.hechos && d.hechos.realidad_visual ? JSON.stringify(d.hechos.realidad_visual, null, 2) : "No declarada aún.";
+    const imgs = d.capturas.length
+      ? d.capturas.map(c => `<div style="background:#0b111a;border:1px solid var(--line);border-radius:8px;padding:6px"><img src="${c.url}" style="width:100%;height:200px;object-fit:contain;display:block;border-radius:4px"/><div style="font-size:11px;color:var(--muted);margin-top:4px">${c.carpeta} / ${c.nombre}</div></div>`).join("")
+      : `<div style="color:var(--muted)">Sin capturas en snapshots/ todavía.</div>`;
+    const planos = d.escenas.length
+      ? d.escenas.map((s,i) => `<tr><td>${i+1}</td><td><code>${s.id||'-'}</code></td><td>${Number(s.start||0).toFixed(2)}s</td><td>${Number(s.duration||0).toFixed(2)}s</td><td>${s.motor||'visual_engine'}</td><td>${s.componente||s.src||'-'}</td></tr>`).join("")
+      : `<tr><td colspan="6" style="color:var(--muted)">Sin plan_escenas.json</td></tr>`;
+    const bloques = d.guion.length
+      ? d.guion.map((b,i) => `<div style="padding:8px 10px;border-left:3px solid var(--acc);background:#0d141e;margin-bottom:6px;border-radius:4px"><strong>${b.id||('B'+(i+1))}</strong> <small style="color:var(--muted)">(${b.perfil||'narrador'})</small>: ${b.texto||''}</div>`).join("")
+      : `<div style="color:var(--muted)">Sin guion.json</div>`;
+    document.getElementById("storyboard-box").innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+        <h2 style="margin:0">Storyboard · ${nombre}</h2>
+        <div class="badges"><span class="badge">Estilo: ${d.resumen.estilo_nombre}</span><span class="badge">Pack: ${d.resumen.look_pack}</span><span class="badge">${d.escenas.length} planos</span></div>
+      </div>
+      <h3>Capturas / Contact Sheet (${d.capturas.length})</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:18px">${imgs}</div>
+      <h3>Línea de tiempo de planos</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:18px"><thead><tr style="text-align:left;color:var(--acc);border-bottom:1px solid var(--line)"><th>#</th><th>ID</th><th>Inicio</th><th>Dur.</th><th>Motor</th><th>Componente / Recurso</th></tr></thead><tbody>${planos}</tbody></table>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div><h3>Guion numerado</h3>${bloques}</div>
+        <div><h3>Realidad visual verificada</h3><pre style="background:#080c12;border:1px solid var(--line);padding:10px;border-radius:8px;overflow:auto;max-height:280px;font-size:11px;color:#cde0f5">${rv}</pre></div>
+      </div>
+    `;
+    document.querySelector('.tab[data-tab="storyboard"]').click();
+    log("[OK] Storyboard cargado: " + nombre);
+  } catch (e) {
+    log("[ERROR] " + e.message);
+  }
+}
+
+document.querySelectorAll(".tab[data-tab]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab[data-tab]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const target = btn.dataset.tab;
+    ["proyectos","storyboard","nuevo","estilos","salud"].forEach(v => {
+      document.getElementById("view-" + v).classList.toggle("hidden", v !== target);
+    });
+  };
+});
+
+document.getElementById("btn-refrescar").onclick = cargar;
+document.getElementById("btn-crear").onclick = async () => {
+  try {
+    const payload = {
+      nombre: document.getElementById("f-nombre").value,
+      tema: document.getElementById("f-tema").value,
+      estilo: Number(document.getElementById("f-estilo").value),
+      look_pack: document.getElementById("f-pack").value,
+      formato: document.getElementById("f-formato").value,
+      marca: document.getElementById("f-marca").value,
+    };
+    log("Creando proyecto " + payload.nombre + "...");
+    const res = await api("/api/crear", payload);
+    log("[OK] Proyecto creado: " + res.proyecto + " -> " + res.salida);
+    document.getElementById("f-nombre").value = "";
+    await cargar();
+    document.querySelector('.tab[data-tab="proyectos"]').click();
+  } catch (e) {
+    log("[ERROR] " + e.message);
+  }
+};
+
+cargar();
+</script>
+</body>
+</html>

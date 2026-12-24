@@ -1,0 +1,126 @@
+# Política de seguridad: LISTA BLANCA ESTRICTA (default-deny).
+# Git solo desciende a las carpetas explícitamente autorizadas; jamás entra en
+# proyectos/, .agents/, recursos/voces_referencia/, .venv/, node_modules/, ace-step/, etc.
+*
+
+# Raíz y hooks de seguridad
+!/.gitignore
+!/README.md
+!/GEMINI.md
+!/.githooks/
+!/.githooks/pre-commit
+
+# Accesos rápidos Windows (solo 2: uso diario + instalación inicial)
+!/Estudio.cmd
+!/Instalar.cmd
+
+# Documentación pública del motor
+!/documentacion/
+!/documentacion/ESTANDAR_GRAFICO_PRO.md
+!/documentacion/ESTILOS.md
+!/documentacion/REGISTRO.md
+!/documentacion/REVISORES.md
+!/documentacion/tomas.ejemplo.json
+
+# Mezclador de técnicas y catálogo unificado (fuente única: catalogo_maestro.json)
+!/recursos/
+!/recursos/catalogo_estilos/
+!/recursos/catalogo_estilos/catalogo_maestro.json
+!/recursos/catalogo_estilos/mezclador.html
+
+# Motor, QA, privacidad y utilidades
+!/herramientas/
+!/herramientas/_entorno.py
+!/herramientas/acabado_cine.py
+!/herramientas/administrar.py
+!/herramientas/auditar_repo.py
+!/herramientas/buscar_3d_libre.py
+!/herramientas/buscar_evidencia.py
+!/herramientas/buscar_silueta_mapa.py
+!/herramientas/escena_25d_cine.py
+!/herramientas/estilo.py
+!/herramientas/estudio.py
+!/herramientas/gestor.py
+!/herramientas/gestor_ui.html
+!/herramientas/ingerir_youtube.py
+!/herramientas/instalar.py
+!/herramientas/mapa_pro.mjs
+!/herramientas/marcas.ejemplo.json
+!/herramientas/marcas.py
+!/herramientas/menu_estudio.py
+!/herramientas/paralaje_nativo_25d.py
+!/herramientas/pipeline_incremental.py
+!/herramientas/portables.json
+!/herramientas/preparar_montaje.py
+!/herramientas/previsualizar.py
+!/herramientas/profundidad_3d.py
+!/herramientas/qa_local.py
+!/herramientas/qa_referencia.py
+!/herramientas/qa_visual.py
+!/herramientas/recortar_25d.py
+!/herramientas/registro.py
+!/herramientas/revision_plan.py
+!/herramientas/sculta_prop.py
+!/herramientas/verificar_recursos.py
+!/herramientas/vision_requirements.txt
+
+# Pruebas automatizadas
+!/herramientas/test_estudio.py
+!/herramientas/test_mejoras.py
+!/herramientas/test_registro.py
+!/herramientas/test_seguridad_y_subtitulos.py
+!/herramientas/test_separacion.py
+
+# Helpers 3D / Blender / Audio / Voz / Transcripción
+!/herramientas/blender_assets_loader.py
+!/herramientas/blender_camara_cine.py
+!/herramientas/blender_entornos_cine.py
+!/herramientas/blender_escena_25d.py
+!/herramientas/blender_lookdev_pro.py
+!/herramientas/blender_mp4_helper.py
+!/herramientas/blender_addons/
+!/herramientas/blender_addons/crear_estudios_blend.py
+!/herramientas/blender_addons/descargar_polyhaven.py
+!/herramientas/limpieza_voz/
+!/herramientas/limpieza_voz/limpiar_voz_ia.py
+!/herramientas/manim/
+!/herramientas/manim/grafica_pro.py
+!/herramientas/mejora-aroll/
+!/herramientas/mejora-aroll/efectos_aroll_gpu.py
+!/herramientas/mejora-aroll/limpiar_tomas_aroll.py
+!/herramientas/mejora-aroll/mejorar_aroll_gpu.py
+!/herramientas/mejora-aroll/separar_objeto_sam2.py
+!/herramientas/mezcla_audio/
+!/herramientas/mezcla_audio/mezclar.py
+!/herramientas/qwen-tts/
+!/herramientas/qwen-tts/generar_guion.py
+!/herramientas/qwen-tts/generar_voz.py
+!/herramientas/qwen-tts/sox_local.py
+!/herramientas/recursos/
+!/herramientas/recursos/ingestar_audio.py
+!/herramientas/upscaler/
+!/herramientas/upscaler/escalar_gpu.py
+!/herramientas/whisper/
+!/herramientas/whisper/transcribir.py
+!/herramientas/yt-dlp/
+!/herramientas/yt-dlp/descargar.py
+
+# Visual Engine + Kit HyperFrames
+!/herramientas/visual_engine/
+!/herramientas/visual_engine/_comun.py
+!/herramientas/visual_engine/aroll_efectos.py
+!/herramientas/visual_engine/catalogo.json
+!/herramientas/visual_engine/compilar.py
+!/herramientas/visual_engine/documental_pro.py
+!/herramientas/visual_engine/editorial.py
+!/herramientas/visual_engine/look_packs.py
+!/herramientas/visual_engine/motion_pro.py
+!/herramientas/visual_engine/narrativa_2d.py
+!/herramientas/hyperframes/
+!/herramientas/hyperframes/package.json
+!/herramientas/hyperframes/package-lock.json
+!/herramientas/hyperframes/kit_estudio/
+!/herramientas/hyperframes/kit_estudio/generar_subtitulos_hf.py
+!/herramientas/hyperframes/kit_estudio/nuevo_proyecto_hf.py
+!/herramientas/hyperframes/kit_estudio/componentes/
+!/herramientas/hyperframes/kit_estudio/componentes/escena_25d_threejs.html

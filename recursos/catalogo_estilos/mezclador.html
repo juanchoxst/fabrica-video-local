@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Estudio · Mezclador de 5 Estilos y 5 Look Packs</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: auto; max-width: 1400px; padding: 36px 28px 96px;
+        background: #0d1216; color: #f2f4ef; font: 15px/1.5 system-ui, -apple-system, sans-serif;
+      }
+      h1 { font-size: clamp(32px, 4.5vw, 52px); letter-spacing: -0.04em; line-height: 1.04; margin: 14px 0 8px; }
+      small, a, output { color: #a7e7c5; }
+      header, .bar, footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      header { justify-content: space-between; }
+      .sub { color: #a4b3bb; max-width: 78ch; margin: 0 0 22px; }
+      .bar { background: #141c21; border: 1px solid #293840; border-radius: 12px; padding: 14px 16px; margin-bottom: 22px; }
+      .bar label { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #dbe6ec; }
+      .packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 22px; }
+      .pack {
+        background: #141c21; border: 1.5px solid #2a3942; border-radius: 10px; padding: 12px 14px;
+        cursor: pointer; transition: border-color 0.15s, transform 0.15s;
+      }
+      .pack:hover { border-color: #6b8896; transform: translateY(-1px); }
+      .pack.active { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+      .swatches { display: flex; gap: 6px; margin-bottom: 8px; }
+      .sw { width: 22px; height: 10px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.2); }
+      .pack strong { display: block; font-size: 14px; margin-bottom: 2px; }
+      .pack span { font-size: 12px; color: #9eb0b8; }
+      main { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 14px; }
+      article {
+        display: flex; flex-direction: column; background: #161f24; padding: 18px;
+        border-radius: 12px; border-top: 3px solid var(--c); border-left: 1px solid #24323a;
+      }
+      article.used { outline: 2px solid #a7e7c5; }
+      p { color: #b7c5cb; flex: 1; margin: 10px 0 16px; font-size: 14px; }
+      h2 { font-size: 18px; margin: 10px 0 4px; }
+      .meta-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+      .pill { background: #223038; color: #cde2ec; padding: 2px 8px; border-radius: 99px; font-weight: 700; }
+      button, select, input {
+        font: inherit; color: inherit; background: #202d34; border: 1px solid #41555e;
+        padding: 8px 10px; border-radius: 7px; accent-color: #a7e7c5;
+      }
+      input[type="number"] { width: 78px; }
+      button { cursor: pointer; background: #a7e7c5; color: #0c221c; font-weight: 700; border: none; padding: 10px 18px; }
+      button:disabled { opacity: 0.35; cursor: not-allowed; }
+      footer {
+        position: fixed; left: 0; right: 0; bottom: 0; background: rgba(13, 18, 22, 0.96);
+        border-top: 1px solid #30414a; padding: 14px 28px; justify-content: space-between;
+      }
+      output { font-weight: 600; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <small>ESTUDIO MULTIMODAL · 5 ESTILOS REALES · 5 LOOK PACKS</small>
+      <small>Fuente viva: catalogo_maestro.json (sin láminas estáticas)</small>
+    </header>
+    <h1>Mezcla visual y Look Pack</h1>
+    <p class="sub">
+      Elige primero uno de los <strong>5 Estilos Reales (1–5)</strong>, selecciona un <strong>Look Pack</strong>
+      y reparte el 100 % del tiempo entre las técnicas. Exporta <code>mezcla.json</code> directo a tu proyecto.
+    </p>
+
+    <section class="bar">
+      <label>Estilo Real
+        <select id="estilo"></select>
+      </label>
+      <label>Receta
+        <select id="receta">
+          <option value="0">Personalizada</option>
+          <option value="1">#1 Cine Ilustrado 2.5D</option>
+          <option value="2">#2 Cine Híbrido con Vídeo</option>
+          <option value="3">#3 Documental de Archivo y Museo</option>
+          <option value="4">#4 Explicador Técnico (Mapas + 3D + Datos)</option>
+          <option value="5">#5 Cámara Real + Gráficos</option>
+        </select>
+      </label>
+      <label>Coste
+        <select id="coste">
+          <option>Todos</option>
+          <option>Bajo</option>
+          <option>Medio</option>
+          <option>Externo</option>
+        </select>
+      </label>
+      <label>Duración (s) <input type="number" min="1" value="60" id="dur" /></label>
+      <label>Formato
+        <select id="formato">
+          <option>9:16</option>
+          <option>16:9</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="packs" id="packs"></section>
+    <main id="grid"></main>
+
+    <footer>
+      <output aria-live="polite"></output>
+      <button id="save" disabled>Guardar mezcla.json</button>
+    </footer>
+
+    <script>
+      const LOOK_PACKS = [
+        { id: "codice_sacro", nombre: "Códice & Historia Épica", desc: "Cinzel · Cormorant · cortina_luz", bg: "#0A0806", acc: "#E5C169", acc2: "#B9382C" },
+        { id: "prensa_archivo", nombre: "Prensa & Archivo", desc: "Playfair · Lora · Mono · zoom_snap", bg: "#0C0B0A", acc: "#E0483E", acc2: "#E5B85C" },
+        { id: "radar_tecnico", nombre: "Radar Técnico & Datos", desc: "Space Grotesk · Mono · whip_izq", bg: "#050B14", acc: "#38BDF8", acc2: "#22C55E" },
+        { id: "editorial_claro", nombre: "Editorial Limpio (Día)", desc: "Playfair · Marfil · crossfade", bg: "#F5F0E6", acc: "#C84B31", acc2: "#1D4E89" },
+        { id: "impacto_viral", nombre: "Alto Impacto Viral", desc: "Archivo Black · Montserrat · zoom_snap", bg: "#090B10", acc: "#FF5A1F", acc2: "#FACC15" },
+      ];
+
+      const FALLBACK_ESTILOS = [
+        { id: 1, nombre: "Cine Ilustrado 2.5D" },
+        { id: 2, nombre: "Cine Híbrido con Vídeo" },
+        { id: 3, nombre: "Documental de Archivo y Museo" },
+        { id: 4, nombre: "Explicador Técnico (Mapas, Objetos 3D y Datos)" },
+        { id: 5, nombre: "Cámara Real + Gráficos (A-roll y Prédicas)" },
+      ];
+
+      const FALLBACK_TECNICAS = [
+        { id: 1, estilo_maestro: 1, nombre: "Ilustración hero + paralaje 2.5D", motor: "paralaje_nativo_25d · escena_25d_cine", coste: "Medio", guia: "Fotogramas hero coherentes con paralaje real, acabado 35 mm y 0-1 ancla breve en 9:16." },
+        { id: 2, estilo_maestro: 1, nombre: "Objetos diegéticos de datos", motor: "narrativa_2d.py · GSAP", coste: "Bajo", guia: "Tickets térmicos, facturas, relojes o pantallas integradas (nunca personajes humanos en SVG)." },
+        { id: 3, estilo_maestro: 2, nombre: "Clips de vídeo cinematográfico", motor: "MP4 externo/propio · acabado_cine.py", coste: "Externo", guia: "Integra clips de vídeo autorizados o propios con igualación de color y ritmo narrativo." },
+        { id: 4, estilo_maestro: 2, nombre: "Objeto simbólico 3D en Blender", motor: "Blender 5.3 OptiX/EEVEE", coste: "Medio", guia: "Solo objetos, arquitectura o símbolos (balanzas, reliquias, mecanismos), nunca humanos actuando." },
+        { id: 5, estilo_maestro: 3, nombre: "Arte de museo CC0 con relieve 2.5D", motor: "buscar_evidencia.py · escena_25d_cine", coste: "Bajo", guia: "Obras de Cleveland, Art Institute of Chicago o Wikimedia CC0 con foco de galería y crédito discreto." },
+        { id: 6, estilo_maestro: 3, nombre: "Archivo documental y expedientes", motor: "HyperFrames · documental_pro", coste: "Bajo", guia: "Alterna foto verificada, documento resaltado, expediente y nota manuscrita con crédito discreto." },
+        { id: 7, estilo_maestro: 3, nombre: "Fotografía 2.5D con paralaje", motor: "recortar_25d · foto_25d", coste: "Medio", guia: "Separa sujeto y fondo real en GPU y comprueba inicio y fin del movimiento." },
+        { id: 8, estilo_maestro: 4, nombre: "Cartografía satelital neón", motor: "buscar_silueta_mapa · mapa_pro.mjs", coste: "Bajo", guia: "Vuelos satelitales con siluetas GeoJSON neón y pines geo-anclados cuadro a cuadro." },
+        { id: 9, estilo_maestro: 4, nombre: "Objeto técnico o escala 3D", motor: "Three.js WebGL · Blender · Sculta", coste: "Medio", guia: "Muestra primero la silueta/escala completa y después el detalle funcional." },
+        { id: 10, estilo_maestro: 4, nombre: "Infografía y datos animados", motor: "Manim CE · visual_engine (motion_pro)", coste: "Bajo", guia: "Revela una variable por vez, mantiene escala honesta y evita redundancia con subtítulos." },
+        { id: 11, estilo_maestro: 5, nombre: "Presentador en cámara + bokeh", motor: "RVM FP16 · SAM 2.1 · HyperFrames", coste: "Medio", guia: "Reserva aire junto al rostro para evidencia y mantiene los ojos despejados." },
+        { id: 12, estilo_maestro: 5, nombre: "Gráficos editoriales para A-roll", motor: "aroll_efectos · GSAP", coste: "Bajo", guia: "Checklists, sellos, apuntes con flecha y tarjetas limpias sincronizadas al discurso." },
+      ];
+
+      const RECETAS = [
+        { estilo: 1, pack: "codice_sacro", map: {} },
+        { estilo: 1, pack: "codice_sacro", map: { 1: 80, 4: 10, 2: 10 } },
+        { estilo: 2, pack: "codice_sacro", map: { 3: 60, 1: 30, 4: 10 } },
+        { estilo: 3, pack: "prensa_archivo", map: { 5: 35, 6: 35, 7: 20, 8: 10 } },
+        { estilo: 4, pack: "radar_tecnico", map: { 8: 40, 9: 30, 10: 30 } },
+        { estilo: 5, pack: "impacto_viral", map: { 11: 65, 12: 25, 6: 10 } },
+      ];
+
+      const q = (s) => document.querySelector(s);
+      let selectedPack = "codice_sacro";
+      let estilos = FALLBACK_ESTILOS;
+      let data = FALLBACK_TECNICAS;
+      let inputs = [];
+      let plan = null;
+
+      function renderEstilosSelect() {
+        q("#estilo").innerHTML = estilos.map((e) => `<option value="${e.id}">#${e.id} ${e.nombre}</option>`).join("");
+      }
+
+      function renderPacks() {
+        const box = q("#packs");
+        box.innerHTML = "";
+        for (const p of LOOK_PACKS) {
+          const el = document.createElement("div");
+          el.className = "pack" + (p.id === selectedPack ? " active" : "");
+          el.style.setProperty("--acc", p.acc);
+          el.innerHTML =
+            `<div class="swatches"><span class="sw" style="background:${p.bg}"></span><span class="sw" style="background:${p.acc}"></span><span class="sw" style="background:${p.acc2}"></span></div>` +
+            `<strong>${p.nombre}</strong><span>${p.desc}</span>`;
+          el.onclick = () => { selectedPack = p.id; renderPacks(); update(); };
+          box.append(el);
+        }
+      }
+
+      function renderGrid() {
+        const grid = q("#grid");
+        grid.innerHTML = "";
+        inputs = [];
+        const colors = { Bajo: "#a7e7c5", Medio: "#99c8ff", Externo: "#ffa993" };
+        for (const e of data) {
+          const a = document.createElement("article");
+          a.style.setProperty("--c", colors[e.coste] || "#a7e7c5");
+          a.innerHTML =
+            `<div class="meta-row"><small>${String(e.id).padStart(2, "0")} · ${e.coste}</small><span class="pill">Estilo #${e.estilo_maestro || 1}</span></div>` +
+            `<h2>${e.nombre}</h2><small>${e.motor}</small><p>${e.guia}</p>` +
+            `<label><input type="number" min="0" max="100" value="0" /> % <span>0.0 s</span></label>`;
+          grid.append(a);
+          inputs.push(a.querySelector("input"));
+        }
+      }
+
+      function update() {
+        let total = 0;
+        const items = [];
+        const seconds = Number(q("#dur").value);
+        const filtro = q("#coste").value;
+        inputs.forEach((v, i) => {
+          const e = data[i];
+          const n = Number(v.value);
+          total += n;
+          const art = v.closest("article");
+          art.hidden = filtro !== "Todos" && filtro !== e.coste;
+          art.classList.toggle("used", n > 0);
+          v.nextElementSibling.textContent = ((seconds * n) / 100).toFixed(1) + " s";
+          if (n > 0) items.push({ id: e.id, estilo: e.nombre, estilo_maestro: e.estilo_maestro, porcentaje: n });
+        });
+        const external = items.some((x) => x.id === 3);
+        q("output").textContent =
+          `Estilo #${q("#estilo").value} · Pack: ${selectedPack} · ${total} % (${items.length} técnicas)` +
+          (external ? " · Clips propios o autorizados" : "");
+        q("#save").disabled = total !== 100 || seconds <= 0 || inputs.some((v) => !v.validity.valid);
+        plan = {
+          estilo: Number(q("#estilo").value),
+          look_pack: selectedPack,
+          duracion_contenido: seconds,
+          formato: q("#formato").value,
+          mezcla: items,
+          requiere_permiso_ia: external,
+        };
+      }
+
+      async function init() {
+        try {
+          const r = await fetch("catalogo_maestro.json");
+          if (r.ok) {
+            const j = await r.json();
+            if (Array.isArray(j.estilos_maestros) && j.estilos_maestros.length) estilos = j.estilos_maestros;
+            if (Array.isArray(j.tecnicas_mezclador) && j.tecnicas_mezclador.length) data = j.tecnicas_mezclador;
+          }
+        } catch (_) {}
+        renderEstilosSelect();
+        renderPacks();
+        renderGrid();
+        q("#receta").onchange = () => {
+          const rec = RECETAS[Number(q("#receta").value)];
+          if (!rec) return;
+          q("#estilo").value = String(rec.estilo);
+          selectedPack = rec.pack;
+          inputs.forEach((v, i) => { v.value = rec.map[data[i].id] || 0; });
+          q("#coste").selectedIndex = 0;
+          renderPacks();
+          update();
+        };
+        document.oninput = update;
+        q("#save").onclick = () => {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" }));
+          a.download = "mezcla.json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        };
+        update();
+      }
+      init();
+    </script>
+  </body>
+</html>
