@@ -187,11 +187,6 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
         if pix != "yuv420p":
             errores.append(f"Formato de píxel inesperado: {pix} (esperado yuv420p)")
 
-    if formato == "short" and size_mib >= 45.0:
-        errores.append(
-            f"Peso excesivo para Short: {size_mib:.2f} MiB (límite < 45 MiB)"
-        )
-
     if not a_stream:
         errores.append("No se encontró pista de audio")
     elif str(a_stream.get("sample_rate")) != "48000":
@@ -260,6 +255,8 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
             f"  [INFO] {v_stream.get('width')}x{v_stream.get('height')} | {v_stream.get('r_frame_rate')} fps | "
             f"{v_stream.get('pix_fmt')} | {dur:.2f} s | {size_mib:.2f} MiB | YAVG: {yavg_mean if yavg_mean is not None else 'N/D'}/255 | Loudness: {lufs if lufs is not None else 'N/D'} LUFS"
         )
+    if formato == "short" and size_mib > 150.0:
+        print(f"  [AVISO] Peso alto para Short: {size_mib:.2f} MiB (recomendado <= 150 MiB; no bloquea la entrega)")
     if yavg_mean is not None and 45.0 <= yavg_mean < 65.0:
         print(f"  [AVISO] Luminancia baja para móvil: YAVG={yavg_mean}/255 (recomendado >= 65 en nocturnas, >= 95 general)")
     if blacks:

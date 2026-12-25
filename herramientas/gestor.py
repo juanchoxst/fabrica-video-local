@@ -278,8 +278,8 @@ def crear_proyecto_estudio(
         raise ValueError("Formato inválido (usa 9x16 o 16x9).")
     if marca not in MARCAS:
         raise ValueError(f"Marca desconocida: {marca}")
-    if estilo not in (1, 2, 3):
-        raise ValueError("El formato ganador debe estar entre 1 y 3.")
+    if estilo not in (1, 2, 3, 4):
+        raise ValueError("El formato debe estar entre 1 y 4.")
     pack = obtener_look_pack(look_pack)
 
     dest = (PROYECTOS_DIR / slug).resolve()

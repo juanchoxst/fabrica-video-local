@@ -21,13 +21,14 @@ Módulos opcionales: `python herramientas/instalar.py audio | whisper | voz`.
 
 ---
 
-## 2. Los 3 Formatos Ganadores y 4 Look Packs
+## 2. Los 4 Formatos Oficiales y 4 Look Packs
 
 Fuente única viva: [`recursos/catalogo_estilos/catalogo_maestro.json`](recursos/catalogo_estilos/catalogo_maestro.json), [documentacion/ESTILOS.md](documentacion/ESTILOS.md) y el [mezclador](recursos/catalogo_estilos/mezclador.html).
 
-1. **Documental / Explicador en Movimiento Real (`estilo: 1`):** voz humana real (`audio_humano_pro.py`) o A-roll + clips reales en movimiento (`buscar_video_real.py`) + mapas neón (`buscar_silueta_mapa.py` + `mapa_pro.mjs`) + documentos primarios resaltados + gráficos puntuales bespoke (`motion-3d` / Manim / HyperFrames).
-2. **Narrativa Visual Cinematográfica (`estilo: 2`):** clips de vídeo reales o generativos autorizados en los 3–6 planos hero emocionales + puentes puntuales de museo CC0 (`escena_25d_cine.py --modo relieve`) o `profundidad_3d.py` (`≤ 30 %`).
-3. **Cámara Real + Gráficos y Prédicas (`estilo: 3`):** presentador a cámara con limpieza automática de silencios, bokeh RVM FP16 / SAM 2.1, subtítulos V3 sin caja (`cine_editorial`) y recorte viral de prédicas 16:9 → 9:16.
+1. **Documental / Explicador en Movimiento Real (`estilo: 1`):** voz humana real (`audio_humano_pro.py`) o A-roll + clips reales en movimiento (`buscar_video_real.py`) + mapas neón (`buscar_silueta_mapa.py` + `mapa_pro.mjs`) + documentos primarios resaltados.
+2. **Narrativa Visual Cinematográfica (`estilo: 2`):** clips de vídeo reales o generativos autorizados en planos hero emocionales + museos CC0 (`escena_25d_cine.py --modo relieve`) o puentes 2.5D.
+3. **Animación (`estilo: 3`):** Motion Graphics 3D en Three.js (`motion-3d`, 10 estilos de plató), Ilustración 2.5D con profundidad GPU (`profundidad_3d.py` / `paralaje_nativo_25d.py`), Blender 5.3 PBR (`blender_lookdev_pro.py`) o Manim CE + GSAP Pro.
+4. **Cámara Real + Gráficos y Prédicas (`estilo: 4`):** presentador a cámara con limpieza automática de silencios, bokeh RVM FP16 / SAM 2.1, subtítulos V3 sin caja (`cine_editorial`) y recorte viral de prédicas 16:9 → 9:16.
 
 **4 Look Packs oficiales:** `editorial_claro` · `prensa_archivo` · `codice_sacro` · `radar_tecnico`.
 

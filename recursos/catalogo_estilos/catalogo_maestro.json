@@ -1,29 +1,39 @@
 {
-  "version": "8.0.0",
+  "version": "8.1.0",
   "estilos_maestros": [
     {
       "id": 1,
       "codigo": "documental_movimiento_real",
       "nombre": "Documental / Explicador en Movimiento Real",
-      "tag": "RECOMENDADO #1 · Vídeo real, mapas neón y evidencia",
+      "tag": "Vídeo real, mapas satelitales neón y documentos",
       "predeterminado": true,
-      "resumen": "Voz humana real o A-roll + clips de vídeo reales en movimiento (archivo, stock, grabaciones de pantalla) + vuelos satelitales neón (mapa_pro.mjs) + documentos resaltados y gráficos puntuales bespoke (motion-3d, Manim o HyperFrames). Montaje final en DaVinci Resolve o HyperFrames.",
-      "motores": ["buscar_video_real.py", "buscar_silueta_mapa.py + mapa_pro.mjs", "buscar_evidencia.py", "motion-3d / Manim CE", "DaVinci Resolve / HyperFrames Pro"],
+      "resumen": "Voz humana real o A-roll + clips de vídeo reales en movimiento (archivo, stock, grabaciones de pantalla) + vuelos satelitales neón (mapa_pro.mjs) + documentos primarios resaltados y evidencia. Montaje final en DaVinci Resolve o HyperFrames.",
+      "motores": ["buscar_video_real.py", "buscar_silueta_mapa.py + mapa_pro.mjs", "buscar_evidencia.py", "documental_pro", "DaVinci Resolve / HyperFrames Pro"],
       "look_packs_recomendados": ["prensa_archivo", "radar_tecnico", "editorial_claro"],
-      "tipos_validos": ["video", "mapa", "archivo", "documento", "diagrama", "objeto", "cine3d", "presentador", "custom"]
+      "tipos_validos": ["video", "mapa", "archivo", "documento", "diagrama", "objeto", "cine3d", "presentador", "capas", "custom"]
     },
     {
       "id": 2,
       "codigo": "narrativa_visual_hibrida",
-      "nombre": "Narrativa Visual Cinematográfica (Movimiento Real)",
-      "tag": "Biblia e historias humanas · Planos hero en movimiento",
-      "resumen": "Combina clips de vídeo reales (propios, archivo CC0 o vídeo generativo autorizado en los 3–6 planos hero emocionales) con puentes puntuales de museo CC0 o profundidad 3D (máx. 30 % del metraje), voz humana o 4 perfiles reales, música moderna y acabado unificado.",
-      "motores": ["Clips MP4 reales/autorizados", "buscar_video_real.py", "escena_25d_cine.py --modo relieve", "profundidad_3d.py (puentes)", "DaVinci Resolve / HyperFrames Pro"],
+      "nombre": "Narrativa Visual Cinematográfica (Biblia / Historias)",
+      "tag": "Clips hero en movimiento + museos CC0",
+      "resumen": "Relatos bíblicos, biografías e historias humanas combinando clips de vídeo reales o generativos autorizados en los planos hero emocionales con obras maestras de museo CC0 (escena_25d_cine.py --modo relieve) o puentes 2.5D, voz expresiva y música moderna.",
+      "motores": ["Clips MP4 reales/autorizados", "buscar_video_real.py", "escena_25d_cine.py --modo relieve", "profundidad_3d.py", "DaVinci Resolve / HyperFrames Pro"],
       "look_packs_recomendados": ["codice_sacro", "editorial_claro", "prensa_archivo"],
       "tipos_validos": ["video", "ilustracion", "capas", "archivo", "objeto", "cine3d", "mapa", "custom"]
     },
     {
       "id": 3,
+      "codigo": "animacion_pro",
+      "nombre": "Animación (3D Three.js / 2.5D Ilustrada / Blender / Manim)",
+      "tag": "Motion Graphics 3D, ilustración animada, dioramas y datos",
+      "resumen": "Piezas 100 % animadas en tu PC sin depender de clips stock: (a) Motion Graphics 3D en Three.js con 10 estilos de plató (motion-3d), (b) Ilustración hero animada con profundidad 3D GPU (profundidad_3d.py / paralaje_nativo_25d.py) y objetos diegéticos, (c) objetos/dioramas 3D PBR en Blender 5.3 + Sculta, o (d) animación matemática/datos en Manim CE + GSAP Pro.",
+      "motores": ["motion-3d (Three.js 10 estilos)", "profundidad_3d.py / paralaje_nativo_25d.py", "Blender 5.3 + Sculta + blender_lookdev_pro", "Manim CE", "HyperFrames + GSAP 3.15 Pro"],
+      "look_packs_recomendados": ["editorial_claro", "radar_tecnico", "codice_sacro"],
+      "tipos_validos": ["video", "ilustracion", "capas", "objeto", "cine3d", "diagrama", "mapa", "custom"]
+    },
+    {
+      "id": 4,
       "codigo": "camara_aroll",
       "nombre": "Cámara Real + Gráficos y Prédicas",
       "tag": "Presentador en cámara, opinión y recortes virales",
@@ -43,11 +53,12 @@
     {"id": 1, "estilo_maestro": 1, "nombre": "Clips de vídeo reales (archivo / stock)", "motor": "buscar_video_real.py · DaVinci / HF", "coste": "Bajo", "guia": "B-roll real en movimiento (Archive.org, Wikimedia, Pexels, grabaciones reales) a 30 fps seek-exacto."},
     {"id": 2, "estilo_maestro": 1, "nombre": "Cartografía satelital neón", "motor": "buscar_silueta_mapa · mapa_pro.mjs", "coste": "Bajo", "guia": "Vuelos satelitales reales con siluetas GeoJSON neón y pines geo-anclados cuadro a cuadro."},
     {"id": 3, "estilo_maestro": 1, "nombre": "Archivo documental y expedientes", "motor": "buscar_evidencia · documental_pro", "coste": "Bajo", "guia": "Documentos primarios resaltados, comparaciones split y prensa real con crédito discreto."},
-    {"id": 4, "estilo_maestro": 1, "nombre": "Explicador 3D técnico o datos", "motor": "motion-3d · Manim CE · Blender", "coste": "Medio", "guia": "Solo cuando un objeto, mecanismo o gráfica matemática aporte claridad real."},
-    {"id": 5, "estilo_maestro": 2, "nombre": "Clips hero cinematográficos", "motor": "MP4 propio / autorizado · acabado_cine", "coste": "Externo", "guia": "Movimiento real en los 3–6 momentos emocionales clave del relato (0 slideshows congelados)."},
-    {"id": 6, "estilo_maestro": 2, "nombre": "Museo CC0 y puentes 2.5D puntuales", "motor": "escena_25d_cine --modo relieve · profundidad_3d", "coste": "Bajo", "guia": "Obras de museos CC0 o profundidad 3D solo como puente secundario (máx. 30 % del vídeo)."},
-    {"id": 7, "estilo_maestro": 2, "nombre": "Objeto diegético puntual de datos", "motor": "narrativa_2d.py (tickets/facturas)", "coste": "Bajo", "guia": "Máximo 1 objeto de datos compacto (≤18 palabras) en un Short 9:16; prohibido dibujar personas en SVG."},
-    {"id": 8, "estilo_maestro": 3, "nombre": "Presentador en cámara + bokeh RVM", "motor": "limpiar_tomas_aroll · mejorar_aroll_gpu", "coste": "Medio", "guia": "Voz real y rostro despejado con punch-in rítmico o corte a B-roll cada 4–6 s."},
-    {"id": 9, "estilo_maestro": 3, "nombre": "Apoyos laterales y efectos GPU", "motor": "efectos_aroll_gpu · aroll_efectos", "coste": "Bajo", "guia": "Checklists, sellos, apuntes o palabras detrás del sujeto sin tapar ojos ni subtítulos."}
+    {"id": 4, "estilo_maestro": 2, "nombre": "Clips hero cinematográficos", "motor": "MP4 propio / autorizado · acabado_cine", "coste": "Externo", "guia": "Movimiento real en los 3–6 momentos emocionales clave del relato (Biblia / historias)."},
+    {"id": 5, "estilo_maestro": 2, "nombre": "Arte de museo CC0 con relieve 2.5D", "motor": "buscar_evidencia · escena_25d_cine --modo relieve", "coste": "Bajo", "guia": "Obras de Cleveland, Art Institute of Chicago o Wikimedia CC0 con foco de galería."},
+    {"id": 6, "estilo_maestro": 3, "nombre": "Animación Motion 3D (Three.js · 10 estilos)", "motor": "motion-3d (motor/hacer.py)", "coste": "Medio", "guia": "Maquetas, vistas explotadas, producto, rascacielos de datos y circuitos con bokeh y bloom."},
+    {"id": 7, "estilo_maestro": 3, "nombre": "Animación Ilustrada 2.5D / Profundidad GPU", "motor": "image-generator · profundidad_3d · paralaje_nativo_25d", "coste": "Medio", "guia": "Fotogramas hero ilustrados con profundidad 3D real, rack focus, partículas y objetos diegéticos."},
+    {"id": 8, "estilo_maestro": 3, "nombre": "Animación 3D PBR (Blender) o Datos (Manim)", "motor": "Blender 5.3 + Sculta · Manim CE · GSAP Pro", "coste": "Medio", "guia": "Objetos hero PBR con lookdev cinematográfico o gráficas matemáticas/financieras precisas."},
+    {"id": 9, "estilo_maestro": 4, "nombre": "Presentador en cámara + bokeh RVM", "motor": "limpiar_tomas_aroll · mejorar_aroll_gpu", "coste": "Medio", "guia": "Voz real y rostro despejado con punch-in rítmico o corte a B-roll cada 4–6 s."},
+    {"id": 10, "estilo_maestro": 4, "nombre": "Apoyos laterales y efectos GPU", "motor": "efectos_aroll_gpu · aroll_efectos", "coste": "Bajo", "guia": "Checklists, sellos, apuntes o palabras detrás del sujeto sin tapar ojos ni subtítulos."}
   ]
 }

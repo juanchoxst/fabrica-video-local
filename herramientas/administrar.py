@@ -495,16 +495,47 @@ def _render(nombre, hf, formato, datos):
             "delivery",
         ]
         if formato == "short":
-            render_cmd.extend(["--max-bitrate", "5.4M", "--buffer-size", "10.8M"])
+            render_cmd.extend(["--max-bitrate", "10M", "--buffer-size", "20M"])
         render_cmd.extend(["--output", str(tmp)])
         subprocess.run(render_cmd, check=True)
         datos["render_s"] = round(time.perf_counter() - inicio, 3)
+
+        # Si un Short saliera excesivamente pesado (> 150 MiB), recomprime en segundos con FFmpeg sin re-renderizar HF
+        if formato == "short" and tmp.is_file() and tmp.stat().st_size > 150 * 1024 * 1024:
+            comp = Path(revision) / "salida_opt.mp4"
+            from _entorno import find_ffmpeg
+
+            ff = find_ffmpeg()
+            opt = subprocess.run(
+                [
+                    ff, "-y", "-hide_banner", "-loglevel", "error",
+                    "-i", str(tmp),
+                    "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21",
+                    "-maxrate", "9M", "-bufsize", "18M", "-pix_fmt", "yuv420p", "-r", "30",
+                    "-c:a", "copy", "-movflags", "+faststart", str(comp),
+                ],
+                check=False,
+            )
+            if opt.returncode == 0 and comp.is_file() and comp.stat().st_size > 0:
+                comp.replace(tmp)
+
         datos["fase"] = "control_mp4"
-        subprocess.run(
-            qa + ["--mp4", str(tmp), "--formato", formato],
-            check=True,
-            env={**os.environ, "ESTUDIO_QA_PROYECTO": str(project)},
-        )
+        try:
+            subprocess.run(
+                qa + ["--mp4", str(tmp), "--formato", formato],
+                check=True,
+                env={**os.environ, "ESTUDIO_QA_PROYECTO": str(project)},
+            )
+        except Exception:
+            # Rescata siempre el MP4 ya renderizado dentro del proyecto para no perder el render
+            if tmp.is_file() and tmp.stat().st_size > 0:
+                rescate = project / f"{nombre}_{formato}_revision.mp4"
+                try:
+                    shutil.copy2(tmp, rescate)
+                    print(f"[RESCATE] QA detectó un fallo, pero el MP4 renderizado se conservó en: {rescate}")
+                except OSError:
+                    pass
+            raise
         datos.update(
             fase="publicacion_local", sha256=digest(tmp), bytes=tmp.stat().st_size
         )

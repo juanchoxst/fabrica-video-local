@@ -92,6 +92,9 @@ class Separacion(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 a.render("prueba", "hf_video", "short")
             self.assertEqual(final.read_bytes(), b"anterior")
+            rescate = self.proy / "prueba_short_revision.mp4"
+            self.assertTrue(rescate.is_file())
+            self.assertEqual(rescate.read_bytes(), b"nueva")
             falla = False
             a.render("prueba", "hf_video", "short")
             self.assertEqual(final.read_bytes(), b"nueva")

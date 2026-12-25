@@ -1,4 +1,4 @@
-"""Efectos editoriales puntuales sobre cámara real (Formato #3 · A-roll y Prédicas) para HyperFrames.
+"""Efectos editoriales puntuales sobre cámara real (Formato #4 · A-roll y Prédicas) para HyperFrames.
 
 Diseñados para superponerse limpiamente sobre un presentador hablando sin tapar el rostro
 ni invadir la zona de subtítulos (`top: 1288px` en 9:16). 100 % deterministas y seek-safe

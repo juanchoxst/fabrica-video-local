@@ -127,11 +127,12 @@ class TestMejorasEstudio(unittest.TestCase):
         self.assertIn("dp-whip-panel", ed)
         self.assertNotIn("drop-shadow(", ed)
 
-    def test_catalogo_3_formatos_ganadores_y_narrativa_hibrida(self):
+    def test_catalogo_4_formatos_y_animacion_explicita(self):
         cat_dir = ROOT / "recursos" / "catalogo_estilos"
         cat_path = cat_dir / "catalogo_maestro.json"
         cat = json.loads(cat_path.read_text(encoding="utf-8"))
-        self.assertEqual([e["id"] for e in cat["estilos_maestros"]], [1, 2, 3])
+        self.assertEqual([e["id"] for e in cat["estilos_maestros"]], [1, 2, 3, 4])
+        self.assertEqual(cat["estilos_maestros"][2]["codigo"], "animacion_pro")
         self.assertEqual(list(cat_dir.glob("catalogo_*_estilos.png")), [])
         self.assertFalse((cat_dir / "index.html").exists())
 
@@ -198,7 +199,7 @@ class TestMejorasEstudio(unittest.TestCase):
         with self.assertRaises(ValueError):
             gestor._validar_slug_proyecto("../hack")
         st = gestor.estado_estudio()
-        self.assertEqual(len(st["estilos_maestros"]), 3)
+        self.assertEqual(len(st["estilos_maestros"]), 4)
         self.assertEqual(len(st["look_packs"]), 4)
         ids_lp = [lp["id"] for lp in st["look_packs"]]
         self.assertIn("codice_sacro", ids_lp)
@@ -422,7 +423,7 @@ class TestMejorasEstudio(unittest.TestCase):
             encoding="utf-8",
         )
         plan = {
-            "estilo": 1,
+            "estilo": 3,
             "look_pack": "radar_tecnico",
             "duracion_total": 10.0,
             "escenas": [
@@ -437,7 +438,7 @@ class TestMejorasEstudio(unittest.TestCase):
             ],
         }
         res = comprobar(plan, hf)
-        self.assertEqual(res["estilo"], 1)
+        self.assertEqual(res["estilo"], 3)
         self.assertEqual(res["look_pack"], "radar_tecnico")
         self.assertEqual(res["cobertura_pct"], 100.0)
 
@@ -711,7 +712,7 @@ class TestMejorasEstudio(unittest.TestCase):
         hf = self.p / "hf_aroll"
         plan_p = self.p / "plan_aroll.json"
         plan = {
-            "estilo": 3,
+            "estilo": 4,
             "look_pack": "editorial_claro",
             "duracion_total": 24.0,
             "width": 1080,
@@ -1070,6 +1071,42 @@ class TestMejorasEstudio(unittest.TestCase):
             self.assertIn("herramientas/intruso.py", rep2["nuevos_no_autorizados"])
         finally:
             cn.desbloquear_nucleo(fake)
+
+    def test_qa_short_no_bloquea_por_encima_de_45_mib(self):
+        from unittest.mock import patch, MagicMock
+        import qa_local
+
+        mp4 = self.p / "short_65mb.mp4"
+        mp4.write_bytes(b"fake")
+        fake_stat = MagicMock()
+        fake_stat.st_size = int(65.0 * 1024 * 1024)
+
+        probe_res = MagicMock(
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "format": {"duration": "74.5", "size": str(fake_stat.st_size)},
+                    "streams": [
+                        {"codec_type": "video", "codec_name": "h264", "width": 1080, "height": 1920, "r_frame_rate": "30/1", "pix_fmt": "yuv420p"},
+                        {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000"},
+                    ],
+                }
+            ),
+            stderr="",
+        )
+        ff_res = MagicMock(
+            returncode=0,
+            stdout="lavfi.signalstats.YAVG=110.0\n",
+            stderr="  I:         -14.0 LUFS\n",
+        )
+        with (
+            patch.object(Path, "stat", return_value=fake_stat),
+            patch("subprocess.run", side_effect=[probe_res, ff_res]),
+            patch.object(qa_local, "anotar"),
+        ):
+            ok, errs = qa_local.verificar_mp4(mp4, "short")
+        self.assertTrue(ok, errs)
+        self.assertEqual(errs, [])
 
 
 if __name__ == "__main__":

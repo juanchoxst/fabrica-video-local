@@ -62,7 +62,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "codice_sacro": {
         "nombre": "Códice & Historia Épica",
         "descripcion": "Solemnidad cinematográfica para relatos bíblicos e historia antigua: Cinzel + Cormorant, obsidiana cálida, oro envejecido y pergamino.",
-        "ideal_para": [2],
+        "ideal_para": [2, 3],
         "paleta_editorial": "tinta",
         "fuente_titulo": '"JV_Cinzel", "JV_Playfair", serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -87,7 +87,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "prensa_archivo": {
         "nombre": "Prensa & Archivo Investigativo",
         "descripcion": "Editorial documental estilo prensa de investigación: Playfair + Lora + JetBrains Mono, carbón cálido, papel y rojo editorial.",
-        "ideal_para": [1, 2, 3],
+        "ideal_para": [1, 2, 4],
         "paleta_editorial": "tinta",
         "fuente_titulo": '"JV_Playfair", "JV_Oswald", Georgia, serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -112,7 +112,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "radar_tecnico": {
         "nombre": "Radar Técnico & Datos",
         "descripcion": "Precisión cartográfica, ciencia, escalas 3D y finanzas: Space Grotesk + JetBrains Mono, azul abismo, cian táctico y cortes limpios.",
-        "ideal_para": [1, 3],
+        "ideal_para": [1, 3, 4],
         "paleta_editorial": "oceano",
         "fuente_titulo": '"JV_SpaceGrotesk", "JV_Oswald", sans-serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -137,7 +137,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "editorial_claro": {
         "nombre": "Editorial Limpio (Luz de Día)",
         "descripcion": "Alternativa luminosa sobre marfil limpio: Playfair + Plus Jakarta, grafito nítido y terracota editorial de revista.",
-        "ideal_para": [1, 2, 3],
+        "ideal_para": [1, 2, 3, 4],
         "paleta_editorial": "marfil",
         "fuente_titulo": '"JV_Playfair", "JV_Oswald", serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',

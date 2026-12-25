@@ -1,9 +1,10 @@
-"""Comprueba la elección de formato ganador contra los planos programados y el montaje real.
+"""Comprueba la elección de formato oficial contra los planos programados y el montaje real.
 
-Catálogo oficial vigente (3 Formatos Ganadores en Movimiento Real):
-  1: Documental / Explicador en Movimiento Real (vídeo real, mapas neón, documentos, gráficos bespoke / motion-3d / Manim)
-  2: Narrativa Visual Cinematográfica (clips de vídeo reales/autorizados en planos hero + puentes de museo/2.5D)
-  3: Cámara Real + Gráficos y Prédicas (A-roll real con bokeh RVM/SAM, recortes de prédicas y apoyos limpios)
+Catálogo oficial vigente (4 Formatos Claros):
+  1: Documental / Explicador en Movimiento Real (vídeo real, mapas neón, documentos y evidencia)
+  2: Narrativa Visual Cinematográfica (Biblia / historias con clips hero + museos CC0)
+  3: Animación (Motion 3D Three.js, Ilustración 2.5D con profundidad GPU, Blender PBR o Manim CE)
+  4: Cámara Real + Gráficos y Prédicas (A-roll real con bokeh RVM/SAM, recortes de prédicas y apoyos)
 
 Excepción explícita (nunca automática): estilo = "texto_2d".
 """
@@ -22,14 +23,16 @@ if str(BASE / "visual_engine") not in sys.path:
 
 RUTAS = {
     1: "Documental / Explicador en Movimiento Real",
-    2: "Narrativa Visual Cinematográfica (Movimiento Real)",
-    3: "Cámara Real + Gráficos y Prédicas",
+    2: "Narrativa Visual Cinematográfica (Biblia / Historias)",
+    3: "Animación (3D Three.js / 2.5D Ilustrada / Blender / Manim)",
+    4: "Cámara Real + Gráficos y Prédicas",
 }
 
 TIPOS = {
     1: {"video", "mapa", "archivo", "documento", "diagrama", "objeto", "cine3d", "presentador", "capas", "custom"},
     2: {"video", "ilustracion", "capas", "archivo", "objeto", "cine3d", "mapa", "custom"},
-    3: {"presentador", "video", "archivo", "documento", "mapa", "diagrama", "custom"},
+    3: {"video", "ilustracion", "capas", "objeto", "cine3d", "diagrama", "mapa", "custom"},
+    4: {"presentador", "video", "archivo", "documento", "mapa", "diagrama", "custom"},
 }
 
 
@@ -57,7 +60,7 @@ def comprobar(plan, hf=None):
         return {"estilo": "texto_2d", "look_pack": plan.get("look_pack") or "prensa_archivo"}
     if type(ruta) is not int or ruta not in RUTAS:
         raise ValueError(
-            "Falta formato (1–3) en el plan. Confirma la elección con el usuario antes de exportar."
+            "Falta formato (1–4) en el plan. Confirma la elección con el usuario antes de exportar."
         )
     dur = float(plan["duracion_total"]) - obtener(plan.get("marca", "ninguna")).get(
         "segundos", 0
