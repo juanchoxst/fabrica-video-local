@@ -568,6 +568,4 @@ CSS_DOCUMENTAL_PRO = """
     .dp-bp-title { font-family:var(--lp-font-title,"JV_SpaceGrotesk","JV_Oswald",sans-serif); font-size:5.0cqmin; font-weight:700; line-height:1.06; color:#FFFFFF; }
     .dp-bp-canvas { background:#0b1220; border-radius:0.45cqmin; padding:0.8cqmin; overflow:hidden; }
     .dp-bp-canvas img { width:100%; height:auto; display:block; max-height:38cqh; object-fit:contain; }
-
-    .dp-grain { position:absolute; inset:0; pointer-events:none; z-index:12; opacity:var(--lp-grain,0.045); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E"); background-size:180px 180px; mix-blend-mode:overlay; }
 """

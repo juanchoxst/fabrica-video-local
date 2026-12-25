@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Estudio · Mezclador de 5 Estilos y 5 Look Packs</title>
+    <title>Estudio · Mezclador de 3 Formatos Ganadores y 4 Look Packs</title>
     <style>
       * { box-sizing: border-box; }
       body {
@@ -55,27 +55,25 @@
   </head>
   <body>
     <header>
-      <small>ESTUDIO MULTIMODAL · 5 ESTILOS REALES · 5 LOOK PACKS</small>
-      <small>Fuente viva: catalogo_maestro.json (sin láminas estáticas)</small>
+      <small>ESTUDIO MULTIMODAL · 3 FORMATOS GANADORES · 4 LOOK PACKS</small>
+      <small>Fuente viva: catalogo_maestro.json (movimiento real primero)</small>
     </header>
     <h1>Mezcla visual y Look Pack</h1>
     <p class="sub">
-      Elige primero uno de los <strong>5 Estilos Reales (1–5)</strong>, selecciona un <strong>Look Pack</strong>
-      y reparte el 100 % del tiempo entre las técnicas. Exporta <code>mezcla.json</code> directo a tu proyecto.
+      Elige uno de los <strong>3 Formatos Ganadores (1–3)</strong>, selecciona un <strong>Look Pack</strong>
+      y reparte el 100 % del tiempo entre las técnicas reales. Exporta <code>mezcla.json</code> directo a tu proyecto.
     </p>
 
     <section class="bar">
-      <label>Estilo Real
+      <label>Formato Ganador
         <select id="estilo"></select>
       </label>
       <label>Receta
         <select id="receta">
           <option value="0">Personalizada</option>
-          <option value="1">#1 Cine Ilustrado 2.5D</option>
-          <option value="2">#2 Cine Híbrido con Vídeo</option>
-          <option value="3">#3 Documental de Archivo y Museo</option>
-          <option value="4">#4 Explicador Técnico (Mapas + 3D + Datos)</option>
-          <option value="5">#5 Cámara Real + Gráficos</option>
+          <option value="1">#1 Documental / Explicador en Movimiento Real</option>
+          <option value="2">#2 Narrativa Visual Cinematográfica</option>
+          <option value="3">#3 Cámara Real + Gráficos y Prédicas</option>
         </select>
       </label>
       <label>Coste
@@ -105,47 +103,39 @@
 
     <script>
       const LOOK_PACKS = [
-        { id: "codice_sacro", nombre: "Códice & Historia Épica", desc: "Cinzel · Cormorant · cortina_luz", bg: "#0A0806", acc: "#E5C169", acc2: "#B9382C" },
-        { id: "prensa_archivo", nombre: "Prensa & Archivo", desc: "Playfair · Lora · Mono · zoom_snap", bg: "#0C0B0A", acc: "#E0483E", acc2: "#E5B85C" },
-        { id: "radar_tecnico", nombre: "Radar Técnico & Datos", desc: "Space Grotesk · Mono · whip_izq", bg: "#050B14", acc: "#38BDF8", acc2: "#22C55E" },
         { id: "editorial_claro", nombre: "Editorial Limpio (Día)", desc: "Playfair · Marfil · crossfade", bg: "#F5F0E6", acc: "#C84B31", acc2: "#1D4E89" },
-        { id: "impacto_viral", nombre: "Alto Impacto Viral", desc: "Archivo Black · Montserrat · zoom_snap", bg: "#090B10", acc: "#FF5A1F", acc2: "#FACC15" },
+        { id: "prensa_archivo", nombre: "Prensa & Archivo", desc: "Playfair · Lora · Mono · zoom_snap", bg: "#0C0B0A", acc: "#E0483E", acc2: "#E5B85C" },
+        { id: "codice_sacro", nombre: "Códice & Historia Épica", desc: "Cinzel · Cormorant · cortina_luz", bg: "#0A0806", acc: "#E5C169", acc2: "#B9382C" },
+        { id: "radar_tecnico", nombre: "Radar Técnico & Datos", desc: "Space Grotesk · Mono · whip_izq", bg: "#050B14", acc: "#38BDF8", acc2: "#22C55E" },
       ];
 
       const FALLBACK_ESTILOS = [
-        { id: 1, nombre: "Cine Ilustrado 2.5D" },
-        { id: 2, nombre: "Cine Híbrido con Vídeo" },
-        { id: 3, nombre: "Documental de Archivo y Museo" },
-        { id: 4, nombre: "Explicador Técnico (Mapas, Objetos 3D y Datos)" },
-        { id: 5, nombre: "Cámara Real + Gráficos (A-roll y Prédicas)" },
+        { id: 1, nombre: "Documental / Explicador en Movimiento Real" },
+        { id: 2, nombre: "Narrativa Visual Cinematográfica (Movimiento Real)" },
+        { id: 3, nombre: "Cámara Real + Gráficos y Prédicas" },
       ];
 
       const FALLBACK_TECNICAS = [
-        { id: 1, estilo_maestro: 1, nombre: "Ilustración hero + paralaje 2.5D", motor: "paralaje_nativo_25d · escena_25d_cine", coste: "Medio", guia: "Fotogramas hero coherentes con paralaje real, acabado 35 mm y 0-1 ancla breve en 9:16." },
-        { id: 2, estilo_maestro: 1, nombre: "Objetos diegéticos de datos", motor: "narrativa_2d.py · GSAP", coste: "Bajo", guia: "Tickets térmicos, facturas, relojes o pantallas integradas (nunca personajes humanos en SVG)." },
-        { id: 3, estilo_maestro: 2, nombre: "Clips de vídeo cinematográfico", motor: "MP4 externo/propio · acabado_cine.py", coste: "Externo", guia: "Integra clips de vídeo autorizados o propios con igualación de color y ritmo narrativo." },
-        { id: 4, estilo_maestro: 2, nombre: "Objeto simbólico 3D en Blender", motor: "Blender 5.3 OptiX/EEVEE", coste: "Medio", guia: "Solo objetos, arquitectura o símbolos (balanzas, reliquias, mecanismos), nunca humanos actuando." },
-        { id: 5, estilo_maestro: 3, nombre: "Arte de museo CC0 con relieve 2.5D", motor: "buscar_evidencia.py · escena_25d_cine", coste: "Bajo", guia: "Obras de Cleveland, Art Institute of Chicago o Wikimedia CC0 con foco de galería y crédito discreto." },
-        { id: 6, estilo_maestro: 3, nombre: "Archivo documental y expedientes", motor: "HyperFrames · documental_pro", coste: "Bajo", guia: "Alterna foto verificada, documento resaltado, expediente y nota manuscrita con crédito discreto." },
-        { id: 7, estilo_maestro: 3, nombre: "Fotografía 2.5D con paralaje", motor: "recortar_25d · foto_25d", coste: "Medio", guia: "Separa sujeto y fondo real en GPU y comprueba inicio y fin del movimiento." },
-        { id: 8, estilo_maestro: 4, nombre: "Cartografía satelital neón", motor: "buscar_silueta_mapa · mapa_pro.mjs", coste: "Bajo", guia: "Vuelos satelitales con siluetas GeoJSON neón y pines geo-anclados cuadro a cuadro." },
-        { id: 9, estilo_maestro: 4, nombre: "Objeto técnico o escala 3D", motor: "Three.js WebGL · Blender · Sculta", coste: "Medio", guia: "Muestra primero la silueta/escala completa y después el detalle funcional." },
-        { id: 10, estilo_maestro: 4, nombre: "Infografía y datos animados", motor: "Manim CE · visual_engine (motion_pro)", coste: "Bajo", guia: "Revela una variable por vez, mantiene escala honesta y evita redundancia con subtítulos." },
-        { id: 11, estilo_maestro: 5, nombre: "Presentador en cámara + bokeh", motor: "RVM FP16 · SAM 2.1 · HyperFrames", coste: "Medio", guia: "Reserva aire junto al rostro para evidencia y mantiene los ojos despejados." },
-        { id: 12, estilo_maestro: 5, nombre: "Gráficos editoriales para A-roll", motor: "aroll_efectos · GSAP", coste: "Bajo", guia: "Checklists, sellos, apuntes con flecha y tarjetas limpias sincronizadas al discurso." },
+        { id: 1, estilo_maestro: 1, nombre: "Clips de vídeo reales (archivo / stock)", motor: "buscar_video_real.py · DaVinci / HF", coste: "Bajo", guia: "B-roll real en movimiento a 30 fps seek-exacto." },
+        { id: 2, estilo_maestro: 1, nombre: "Cartografía satelital neón", motor: "buscar_silueta_mapa · mapa_pro.mjs", coste: "Bajo", guia: "Vuelos satelitales reales con siluetas GeoJSON neón y pines geo-anclados." },
+        { id: 3, estilo_maestro: 1, nombre: "Archivo documental y expedientes", motor: "buscar_evidencia · documental_pro", coste: "Bajo", guia: "Documentos primarios resaltados, splits y prensa real con crédito discreto." },
+        { id: 4, estilo_maestro: 1, nombre: "Explicador 3D técnico o datos", motor: "motion-3d · Manim CE · Blender", coste: "Medio", guia: "Solo cuando un objeto o gráfica matemática aporte claridad real." },
+        { id: 5, estilo_maestro: 2, nombre: "Clips hero cinematográficos", motor: "MP4 propio / autorizado · acabado_cine", coste: "Externo", guia: "Movimiento real en los 3–6 momentos emocionales clave del relato." },
+        { id: 6, estilo_maestro: 2, nombre: "Museo CC0 y puentes 2.5D puntuales", motor: "escena_25d_cine --modo relieve · profundidad_3d", coste: "Bajo", guia: "Obras CC0 o profundidad 3D solo como puente secundario (máx. 30 %)." },
+        { id: 7, estilo_maestro: 2, nombre: "Objeto diegético puntual de datos", motor: "narrativa_2d.py (tickets/facturas)", coste: "Bajo", guia: "Máximo 1 objeto compacto (≤18 palabras) en Short 9:16." },
+        { id: 8, estilo_maestro: 3, nombre: "Presentador en cámara + bokeh RVM", motor: "limpiar_tomas_aroll · mejorar_aroll_gpu", coste: "Medio", guia: "Voz real y rostro despejado con punch-in o B-roll cada 4–6 s." },
+        { id: 9, estilo_maestro: 3, nombre: "Apoyos laterales y efectos GPU", motor: "efectos_aroll_gpu · aroll_efectos", coste: "Bajo", guia: "Checklists, sellos o palabras detrás del sujeto sin tapar ojos ni subtítulos." },
       ];
 
       const RECETAS = [
-        { estilo: 1, pack: "codice_sacro", map: {} },
-        { estilo: 1, pack: "codice_sacro", map: { 1: 80, 4: 10, 2: 10 } },
-        { estilo: 2, pack: "codice_sacro", map: { 3: 60, 1: 30, 4: 10 } },
-        { estilo: 3, pack: "prensa_archivo", map: { 5: 35, 6: 35, 7: 20, 8: 10 } },
-        { estilo: 4, pack: "radar_tecnico", map: { 8: 40, 9: 30, 10: 30 } },
-        { estilo: 5, pack: "impacto_viral", map: { 11: 65, 12: 25, 6: 10 } },
+        { estilo: 1, pack: "prensa_archivo", map: {} },
+        { estilo: 1, pack: "prensa_archivo", map: { 1: 45, 2: 25, 3: 20, 4: 10 } },
+        { estilo: 2, pack: "codice_sacro", map: { 5: 65, 6: 25, 7: 10 } },
+        { estilo: 3, pack: "editorial_claro", map: { 8: 65, 9: 20, 1: 15 } },
       ];
 
       const q = (s) => document.querySelector(s);
-      let selectedPack = "codice_sacro";
+      let selectedPack = "prensa_archivo";
       let estilos = FALLBACK_ESTILOS;
       let data = FALLBACK_TECNICAS;
       let inputs = [];
@@ -179,7 +169,7 @@
           const a = document.createElement("article");
           a.style.setProperty("--c", colors[e.coste] || "#a7e7c5");
           a.innerHTML =
-            `<div class="meta-row"><small>${String(e.id).padStart(2, "0")} · ${e.coste}</small><span class="pill">Estilo #${e.estilo_maestro || 1}</span></div>` +
+            `<div class="meta-row"><small>${String(e.id).padStart(2, "0")} · ${e.coste}</small><span class="pill">Formato #${e.estilo_maestro || 1}</span></div>` +
             `<h2>${e.nombre}</h2><small>${e.motor}</small><p>${e.guia}</p>` +
             `<label><input type="number" min="0" max="100" value="0" /> % <span>0.0 s</span></label>`;
           grid.append(a);
@@ -202,9 +192,9 @@
           v.nextElementSibling.textContent = ((seconds * n) / 100).toFixed(1) + " s";
           if (n > 0) items.push({ id: e.id, estilo: e.nombre, estilo_maestro: e.estilo_maestro, porcentaje: n });
         });
-        const external = items.some((x) => x.id === 3);
+        const external = items.some((x) => x.id === 5);
         q("output").textContent =
-          `Estilo #${q("#estilo").value} · Pack: ${selectedPack} · ${total} % (${items.length} técnicas)` +
+          `Formato #${q("#estilo").value} · Pack: ${selectedPack} · ${total} % (${items.length} técnicas)` +
           (external ? " · Clips propios o autorizados" : "");
         q("#save").disabled = total !== 100 || seconds <= 0 || inputs.some((v) => !v.validity.valid);
         plan = {

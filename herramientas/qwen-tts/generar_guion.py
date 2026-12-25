@@ -54,6 +54,41 @@ def block_hash(texto: str, perfil: str, idioma: str, ref_archivo: str, ref_text:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
+def generar_pausa_natural(sr: int, segundos: float, piso_db: float = -68.0, seed: int = 17) -> np.ndarray:
+    """Genera una pausa con piso de sala casi inaudible (evita cortes digitales muertos a 0.0)."""
+    n = int(sr * max(0.0, float(segundos)))
+    if n <= 0:
+        return np.zeros(0, dtype=np.float32)
+    if piso_db <= -100.0:
+        return np.zeros(n, dtype=np.float32)
+    rng = np.random.default_rng(int(seed))
+    amp = float(10.0 ** (piso_db / 20.0))
+    ruido = rng.standard_normal(n).astype(np.float32)
+    # Suavizado paso-bajo simple para timbre cálido de habitación (sin hiss agudo)
+    if n >= 5:
+        kernel = np.array([0.1, 0.2, 0.4, 0.2, 0.1], dtype=np.float32)
+        ruido = np.convolve(ruido, kernel, mode="same").astype(np.float32)
+    return ruido * amp
+
+
+def detectar_perfiles_duplicados(plan: list[dict]) -> list[str]:
+    """Detecta si el guion pide distintos perfiles vocales que apuntan al mismo audio de referencia."""
+    por_archivo: dict[str, set[str]] = {}
+    for item in plan:
+        ref = str(Path(item["ref_audio"]).resolve())
+        por_archivo.setdefault(ref, set()).add(item["perfil"])
+    avisos = []
+    for ref, perfiles in por_archivo.items():
+        if len(perfiles) > 1:
+            lista = ", ".join(sorted(perfiles))
+            avisos.append(
+                f"Los perfiles ({lista}) usan el MISMO audio de referencia ({Path(ref).name}). "
+                "La voz sonará monótona; graba muestras separadas (ver recursos/voces_referencia/GUIA_GRABAR_MI_VOZ.md) "
+                "o graba tu voz real con audio_humano_pro.py."
+            )
+    return avisos
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Locuta un guion JSON multi-bloque con caché selectiva por hash (solo sintetiza bloques modificados)."
@@ -77,6 +112,7 @@ def main():
         help="Informa qué bloques se reutilizarían y cuáles se regenerarían, sin cargar GPU ni escribir audio.",
     )
     parser.add_argument("--banco", type=Path, help="Banco autorizado para el proyecto. Por defecto busca banco_voces.json junto al guion.")
+    parser.add_argument("--piso-sala-db", type=float, default=-68.0, help="Nivel del piso de sala en pausas en dB (defecto -68; usar -120 para silencio digital puro).")
     args = parser.parse_args()
 
     guion_path = Path(args.guion).resolve()
@@ -97,7 +133,7 @@ def main():
     for idx, bloque in enumerate(bloques, start=1):
         perfil = bloque.get("perfil", "narrador")
         texto = bloque["texto"].strip()
-        pausa = float(bloque.get("pausa", 0.45))
+        pausa = float(bloque.get("pausa", 0.32))
 
         if perfil not in bank:
             raise ValueError(f"Bloque {idx}: perfil '{perfil}' no existe en {banco}")
@@ -141,6 +177,9 @@ def main():
     for item in plan:
         estado = "REUTILIZAR" if item["hit"] else "REGENERAR "
         print(f"  - [{item['id']}] {estado} ({item['perfil']}, {item['hash'][:8]}) {item['texto'][:58]}")
+
+    for aviso in detectar_perfiles_duplicados(plan):
+        print(f"[AVISO VOZ MONÓTONA] {aviso}")
 
     if args.dry_run:
         print("[Qwen3-TTS] Dry-run completado (0 GPU usada, sin escritura).")
@@ -207,7 +246,7 @@ def main():
             "duracion_s": round(speech_dur, 3),
         }
 
-        pause_samples = np.zeros(int(sr * max(0.0, item["pausa"])), dtype=np.float32)
+        pause_samples = generar_pausa_natural(sr, item["pausa"], piso_db=args.piso_sala_db, seed=item["idx"] * 31)
         full_audio.append(clip)
         if len(pause_samples) > 0:
             full_audio.append(pause_samples)

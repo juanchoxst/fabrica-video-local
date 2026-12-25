@@ -230,6 +230,9 @@ def estado_estudio() -> dict[str, Any]:
         "hyperframes": HYPERFRAMES_CMD.exists(),
         "gsap_plugins": gsap_plugs.is_dir() and len(list(gsap_plugs.glob("*.min.js"))) >= 5,
         "sculta": sculta_exe.is_file() or bool(shutil.which("sculta")),
+        "buscar_video_real": (BASE / "buscar_video_real.py").is_file(),
+        "exportar_davinci": (BASE / "exportar_davinci.py").is_file(),
+        "audio_humano_pro": (BASE / "audio_humano_pro.py").is_file(),
         "qa_referencia": (BASE / "qa_referencia.py").is_file(),
         "ingerir_youtube": (BASE / "ingerir_youtube.py").is_file(),
         "node": bool(shutil.which("node")),
@@ -266,7 +269,7 @@ def crear_proyecto_estudio(
     formato: str = "9x16",
     marca: str = "ninguna",
     estilo: int = 1,
-    look_pack: str = "codice_sacro",
+    look_pack: str = "prensa_archivo",
     tema: str = "",
 ) -> dict[str, Any]:
     """Crea la carpeta completa de un proyecto nuevo con base HF, hechos.json y guion.json."""
@@ -275,8 +278,8 @@ def crear_proyecto_estudio(
         raise ValueError("Formato inválido (usa 9x16 o 16x9).")
     if marca not in MARCAS:
         raise ValueError(f"Marca desconocida: {marca}")
-    if estilo not in (1, 2, 3, 4, 5):
-        raise ValueError("El estilo maestro debe estar entre 1 y 5.")
+    if estilo not in (1, 2, 3):
+        raise ValueError("El formato ganador debe estar entre 1 y 3.")
     pack = obtener_look_pack(look_pack)
 
     dest = (PROYECTOS_DIR / slug).resolve()

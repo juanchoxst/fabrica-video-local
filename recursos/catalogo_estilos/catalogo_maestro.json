@@ -1,77 +1,53 @@
 {
-  "version": "7.0.0",
+  "version": "8.0.0",
   "estilos_maestros": [
     {
       "id": 1,
-      "codigo": "cine_ilustrado_25d",
-      "nombre": "Cine Ilustrado 2.5D",
-      "tag": "RECOMENDADO #1 · Narrativa con personajes",
+      "codigo": "documental_movimiento_real",
+      "nombre": "Documental / Explicador en Movimiento Real",
+      "tag": "RECOMENDADO #1 · Vídeo real, mapas neón y evidencia",
       "predeterminado": true,
-      "resumen": "Fotogramas hero ilustrados con dirección de arte coherente animados en espacio 2.5D real (paralaje + cámara + acabado 35 mm) y objetos simbólicos 3D o diegéticos puntuales. Sin personajes humanos en SVG ni humanos 3D por código.",
-      "motores": ["image-generator (fotogramas hero)", "paralaje_nativo_25d.py", "escena_25d_cine.py", "acabado_cine.py", "narrativa_2d.py (solo datos)", "HyperFrames Pro"],
-      "look_packs_recomendados": ["codice_sacro", "editorial_claro", "impacto_viral"],
-      "tipos_validos": ["ilustracion", "capas", "diorama", "objeto", "cine3d", "video", "custom"]
+      "resumen": "Voz humana real o A-roll + clips de vídeo reales en movimiento (archivo, stock, grabaciones de pantalla) + vuelos satelitales neón (mapa_pro.mjs) + documentos resaltados y gráficos puntuales bespoke (motion-3d, Manim o HyperFrames). Montaje final en DaVinci Resolve o HyperFrames.",
+      "motores": ["buscar_video_real.py", "buscar_silueta_mapa.py + mapa_pro.mjs", "buscar_evidencia.py", "motion-3d / Manim CE", "DaVinci Resolve / HyperFrames Pro"],
+      "look_packs_recomendados": ["prensa_archivo", "radar_tecnico", "editorial_claro"],
+      "tipos_validos": ["video", "mapa", "archivo", "documento", "diagrama", "objeto", "cine3d", "presentador", "custom"]
     },
     {
       "id": 2,
-      "codigo": "cine_hibrido_video",
-      "nombre": "Cine Híbrido con Vídeo",
-      "tag": "Piezas estrella · Clips reales/generados + 2.5D",
-      "resumen": "Integra clips de vídeo propios, de archivo o generados externamente bajo autorización con planos puente en 2.5D, algún objeto simbólico 3D en Blender y acabado unificado, voz, música multi-acto, SFX y subtítulos en HyperFrames.",
-      "motores": ["Clips MP4 verificados", "paralaje_nativo_25d.py", "escena_25d_cine.py", "Blender 5.3 (solo objetos)", "acabado_cine.py", "HyperFrames Pro"],
-      "look_packs_recomendados": ["codice_sacro", "prensa_archivo", "impacto_viral"],
+      "codigo": "narrativa_visual_hibrida",
+      "nombre": "Narrativa Visual Cinematográfica (Movimiento Real)",
+      "tag": "Biblia e historias humanas · Planos hero en movimiento",
+      "resumen": "Combina clips de vídeo reales (propios, archivo CC0 o vídeo generativo autorizado en los 3–6 planos hero emocionales) con puentes puntuales de museo CC0 o profundidad 3D (máx. 30 % del metraje), voz humana o 4 perfiles reales, música moderna y acabado unificado.",
+      "motores": ["Clips MP4 reales/autorizados", "buscar_video_real.py", "escena_25d_cine.py --modo relieve", "profundidad_3d.py (puentes)", "DaVinci Resolve / HyperFrames Pro"],
+      "look_packs_recomendados": ["codice_sacro", "editorial_claro", "prensa_archivo"],
       "tipos_validos": ["video", "ilustracion", "capas", "archivo", "objeto", "cine3d", "mapa", "custom"]
     },
     {
       "id": 3,
-      "codigo": "documental_archivo",
-      "nombre": "Documental de Archivo y Museo",
-      "tag": "0 créditos IA · Investigación, prensa y museos CC0",
-      "resumen": "Fotos reales verificadas, obras clásicas y grabados CC0 de museos (Cleveland, Art Institute of Chicago, Wikimedia) animados con foco/relieve 2.5D, documentos resaltados, expedientes, notas manuscritas y mapas satelitales.",
-      "motores": ["buscar_evidencia.py", "escena_25d_cine.py --modo relieve", "foto_25d", "documento_resaltado", "ficha_expediente", "mapa_pro.mjs"],
-      "look_packs_recomendados": ["prensa_archivo", "codice_sacro", "editorial_claro"],
-      "tipos_validos": ["archivo", "documento", "capas", "mapa", "diagrama", "video", "ilustracion", "custom"]
-    },
-    {
-      "id": 4,
-      "codigo": "explicador_tecnico",
-      "nombre": "Explicador Técnico (Mapas, Objetos 3D y Datos)",
-      "tag": "Geografía, ciencia, finanzas y escalas",
-      "resumen": "Vuelos satelitales reales con siluetas neón y pines geo-anclados cuadro a cuadro, modelos 3D en Blender/Three.js únicamente para objetos, arquitectura o escalas (sin humanos actuando) y gráficas animadas limpias.",
-      "motores": ["buscar_silueta_mapa.py", "mapa_pro.mjs", "Blender 5.3 / Three.js (objetos)", "Manim CE", "visual_engine (motion_pro)"],
-      "look_packs_recomendados": ["radar_tecnico", "editorial_claro", "prensa_archivo"],
-      "tipos_validos": ["mapa", "objeto", "diagrama", "diorama", "cine3d", "capas", "ilustracion", "custom"]
-    },
-    {
-      "id": 5,
       "codigo": "camara_aroll",
-      "nombre": "Cámara Real + Gráficos (A-roll y Prédicas)",
-      "tag": "Presentador en cámara y recortes virales",
-      "resumen": "Persona hablando a cámara con bokeh óptico real, limpieza de silencios y audio, subtítulos en zona segura y gráficos o evidencia lateral sin tapar el rostro. Incluye recorte de charlas y prédicas largas.",
-      "motores": ["RVM FP16 / SAM 2.1 GPU", "color-y-mejora-aroll", "cortador-predicas-viral", "aroll_efectos", "HyperFrames Pro"],
-      "look_packs_recomendados": ["impacto_viral", "prensa_archivo", "editorial_claro"],
-      "tipos_validos": ["presentador", "video", "capas", "archivo", "documento", "mapa", "diagrama", "custom"]
+      "nombre": "Cámara Real + Gráficos y Prédicas",
+      "tag": "Presentador en cámara, opinión y recortes virales",
+      "resumen": "Persona real hablando a cámara con limpieza automática de silencios, bokeh óptico RVM FP16 / SAM 2.1, subtítulos V3 sin caja y apoyos gráficos o evidencia lateral sin tapar el rostro. Incluye recorte de prédicas largas 16:9 a 9:16.",
+      "motores": ["limpiar_tomas_aroll.py", "mejorar_aroll_gpu.py (RVM FP16)", "separar_objeto_sam2.py", "aroll_efectos", "HyperFrames Pro / DaVinci Resolve"],
+      "look_packs_recomendados": ["editorial_claro", "prensa_archivo", "radar_tecnico"],
+      "tipos_validos": ["presentador", "video", "archivo", "documento", "mapa", "diagrama", "custom"]
     }
   ],
   "look_packs_oficiales": [
-    "codice_sacro",
-    "prensa_archivo",
-    "radar_tecnico",
     "editorial_claro",
-    "impacto_viral"
+    "prensa_archivo",
+    "codice_sacro",
+    "radar_tecnico"
   ],
   "tecnicas_mezclador": [
-    {"id": 1, "estilo_maestro": 1, "nombre": "Ilustración hero + paralaje 2.5D", "motor": "paralaje_nativo_25d · escena_25d_cine", "coste": "Medio", "guia": "Fotogramas hero coherentes con paralaje real, acabado 35 mm y 0-1 ancla breve en 9:16."},
-    {"id": 2, "estilo_maestro": 1, "nombre": "Objetos diegéticos de datos", "motor": "narrativa_2d.py · GSAP", "coste": "Bajo", "guia": "Tickets térmicos, facturas, relojes o pantallas integradas (nunca personajes humanos en SVG)."},
-    {"id": 3, "estilo_maestro": 2, "nombre": "Clips de vídeo cinematográfico", "motor": "MP4 externo/propio · acabado_cine.py", "coste": "Externo", "guia": "Integra clips de vídeo autorizados o propios con igualación de color y ritmo narrativo."},
-    {"id": 4, "estilo_maestro": 2, "nombre": "Objeto simbólico 3D en Blender", "motor": "Blender 5.3 OptiX/EEVEE", "coste": "Medio", "guia": "Solo objetos, arquitectura o símbolos (balanzas, reliquias, mecanismos), nunca humanos actuando."},
-    {"id": 5, "estilo_maestro": 3, "nombre": "Arte de museo CC0 con relieve 2.5D", "motor": "buscar_evidencia.py · escena_25d_cine", "coste": "Bajo", "guia": "Obras de Cleveland, Art Institute of Chicago o Wikimedia CC0 con foco de galería y crédito discreto."},
-    {"id": 6, "estilo_maestro": 3, "nombre": "Archivo documental y expedientes", "motor": "HyperFrames · documental_pro", "coste": "Bajo", "guia": "Alterna foto verificada, documento resaltado, expediente y nota manuscrita con crédito discreto."},
-    {"id": 7, "estilo_maestro": 3, "nombre": "Fotografía 2.5D con paralaje", "motor": "recortar_25d · foto_25d", "coste": "Medio", "guia": "Separa sujeto y fondo real en GPU y comprueba inicio y fin del movimiento."},
-    {"id": 8, "estilo_maestro": 4, "nombre": "Cartografía satelital neón", "motor": "buscar_silueta_mapa · mapa_pro.mjs", "coste": "Bajo", "guia": "Vuelos satelitales con siluetas GeoJSON neón y pines geo-anclados cuadro a cuadro."},
-    {"id": 9, "estilo_maestro": 4, "nombre": "Objeto técnico o escala 3D", "motor": "Three.js WebGL · Blender · Sculta", "coste": "Medio", "guia": "Muestra primero la silueta/escala completa y después el detalle funcional."},
-    {"id": 10, "estilo_maestro": 4, "nombre": "Infografía y datos animados", "motor": "Manim CE · visual_engine (motion_pro)", "coste": "Bajo", "guia": "Revela una variable por vez, mantiene escala honesta y evita redundancia con subtítulos."},
-    {"id": 11, "estilo_maestro": 5, "nombre": "Presentador en cámara + bokeh", "motor": "RVM FP16 · SAM 2.1 · HyperFrames", "coste": "Medio", "guia": "Reserva aire junto al rostro para evidencia y mantiene los ojos despejados."},
-    {"id": 12, "estilo_maestro": 5, "nombre": "Gráficos editoriales para A-roll", "motor": "aroll_efectos · GSAP", "coste": "Bajo", "guia": "Checklists, sellos, apuntes con flecha y tarjetas limpias sincronizadas al discurso."}
+    {"id": 1, "estilo_maestro": 1, "nombre": "Clips de vídeo reales (archivo / stock)", "motor": "buscar_video_real.py · DaVinci / HF", "coste": "Bajo", "guia": "B-roll real en movimiento (Archive.org, Wikimedia, Pexels, grabaciones reales) a 30 fps seek-exacto."},
+    {"id": 2, "estilo_maestro": 1, "nombre": "Cartografía satelital neón", "motor": "buscar_silueta_mapa · mapa_pro.mjs", "coste": "Bajo", "guia": "Vuelos satelitales reales con siluetas GeoJSON neón y pines geo-anclados cuadro a cuadro."},
+    {"id": 3, "estilo_maestro": 1, "nombre": "Archivo documental y expedientes", "motor": "buscar_evidencia · documental_pro", "coste": "Bajo", "guia": "Documentos primarios resaltados, comparaciones split y prensa real con crédito discreto."},
+    {"id": 4, "estilo_maestro": 1, "nombre": "Explicador 3D técnico o datos", "motor": "motion-3d · Manim CE · Blender", "coste": "Medio", "guia": "Solo cuando un objeto, mecanismo o gráfica matemática aporte claridad real."},
+    {"id": 5, "estilo_maestro": 2, "nombre": "Clips hero cinematográficos", "motor": "MP4 propio / autorizado · acabado_cine", "coste": "Externo", "guia": "Movimiento real en los 3–6 momentos emocionales clave del relato (0 slideshows congelados)."},
+    {"id": 6, "estilo_maestro": 2, "nombre": "Museo CC0 y puentes 2.5D puntuales", "motor": "escena_25d_cine --modo relieve · profundidad_3d", "coste": "Bajo", "guia": "Obras de museos CC0 o profundidad 3D solo como puente secundario (máx. 30 % del vídeo)."},
+    {"id": 7, "estilo_maestro": 2, "nombre": "Objeto diegético puntual de datos", "motor": "narrativa_2d.py (tickets/facturas)", "coste": "Bajo", "guia": "Máximo 1 objeto de datos compacto (≤18 palabras) en un Short 9:16; prohibido dibujar personas en SVG."},
+    {"id": 8, "estilo_maestro": 3, "nombre": "Presentador en cámara + bokeh RVM", "motor": "limpiar_tomas_aroll · mejorar_aroll_gpu", "coste": "Medio", "guia": "Voz real y rostro despejado con punch-in rítmico o corte a B-roll cada 4–6 s."},
+    {"id": 9, "estilo_maestro": 3, "nombre": "Apoyos laterales y efectos GPU", "motor": "efectos_aroll_gpu · aroll_efectos", "coste": "Bajo", "guia": "Checklists, sellos, apuntes o palabras detrás del sujeto sin tapar ojos ni subtítulos."}
   ]
 }

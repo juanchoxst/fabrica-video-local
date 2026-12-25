@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import patch
 import registro
 from revision_plan import analizar
-from visual_engine.editorial import panel, PALETAS
 
 
 class Pruebas(unittest.TestCase):
@@ -40,22 +39,14 @@ class Pruebas(unittest.TestCase):
 
     def test_privacidad_y_avisos(self):
         escena = dict(
-            componente="titulo",
-            params={"titulo": "PRIVADO" * 15},
+            componente="nota_manuscrita",
+            params={"texto": "PRIVADO" * 15},
             start=1,
             duration=0.3,
         )
         info = analizar(dict(duracion_total=3, escenas=[escena]))
         self.assertNotIn("PRIVADO", json.dumps(info))
         self.assertGreaterEqual(len(info["avisos"]), 3)
-
-    def test_paletas(self):
-        for nombre in PALETAS:
-            panel("titulo", dict(titulo="A", subtitulo="B", paleta=nombre), "x", 0, 3)
-        with self.assertRaises(ValueError):
-            panel(
-                "titulo", dict(titulo="A", subtitulo="B", acento="#101010"), "x", 0, 3
-            )
 
     def test_montaje_cli(self):
         import shutil, subprocess
@@ -77,9 +68,9 @@ class Pruebas(unittest.TestCase):
                     "formato": "9:16",
                     "tomas": [
                         {
-                            "componente": "titulo",
+                            "componente": "nota_manuscrita",
                             "duration": 3,
-                            "params": {"titulo": "PRIVADO", "subtitulo": "X"},
+                            "params": {"texto": "PRIVADO", "subtexto": "X"},
                         }
                     ],
                 }
@@ -116,25 +107,6 @@ class Pruebas(unittest.TestCase):
             with self.assertRaises(SystemExit) as salida:
                 qa_local.main()
         self.assertEqual(salida.exception.code, 1)
-
-    def test_formato_imagen(self):
-        params = {"imagen": "foto.jpg", "credito": "Fuente"}
-        for horizontal, inset, alto in [
-            (True, "10% 8% 22% 8%", 56),
-            (False, "12% 13% 35% 9%", 39),
-        ]:
-            html, _, _ = panel(
-                "imagen", params, "imagen_1", 0, 3, horizontal=horizontal
-            )
-            self.assertIn("inset:" + inset, html)
-            self.assertIn(f"height:{alto}cqh", html)
-
-    def test_pasos_numericos(self):
-        html, _, _ = panel(
-            "secuencia", {"pasos": [2024, 2025, "<texto>"]}, "secuencia_1", 0, 3
-        )
-        self.assertIn("2024", html)
-        self.assertIn("&lt;texto&gt;", html)
 
     def test_rutas_con_igual(self):
         ruta = str(self.p / "plan = prueba.json")

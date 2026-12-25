@@ -33,13 +33,17 @@
 !/herramientas/_entorno.py
 !/herramientas/acabado_cine.py
 !/herramientas/administrar.py
+!/herramientas/audio_humano_pro.py
 !/herramientas/auditar_repo.py
 !/herramientas/buscar_3d_libre.py
 !/herramientas/buscar_evidencia.py
 !/herramientas/buscar_silueta_mapa.py
+!/herramientas/buscar_video_real.py
+!/herramientas/candado_nucleo.py
 !/herramientas/escena_25d_cine.py
 !/herramientas/estilo.py
 !/herramientas/estudio.py
+!/herramientas/exportar_davinci.py
 !/herramientas/gestor.py
 !/herramientas/gestor_ui.html
 !/herramientas/ingerir_youtube.py
@@ -56,8 +60,6 @@
 !/herramientas/profundidad_3d.py
 !/herramientas/qa_local.py
 !/herramientas/qa_referencia.py
-!/herramientas/qa_visual.py
-!/herramientas/recortar_25d.py
 !/herramientas/registro.py
 !/herramientas/revision_plan.py
 !/herramientas/sculta_prop.py
@@ -74,8 +76,6 @@
 # Helpers 3D / Blender / Audio / Voz / Transcripción
 !/herramientas/blender_assets_loader.py
 !/herramientas/blender_camara_cine.py
-!/herramientas/blender_entornos_cine.py
-!/herramientas/blender_escena_25d.py
 !/herramientas/blender_lookdev_pro.py
 !/herramientas/blender_mp4_helper.py
 !/herramientas/blender_addons/
@@ -112,7 +112,6 @@
 !/herramientas/visual_engine/catalogo.json
 !/herramientas/visual_engine/compilar.py
 !/herramientas/visual_engine/documental_pro.py
-!/herramientas/visual_engine/editorial.py
 !/herramientas/visual_engine/look_packs.py
 !/herramientas/visual_engine/motion_pro.py
 !/herramientas/visual_engine/narrativa_2d.py

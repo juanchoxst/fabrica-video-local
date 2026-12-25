@@ -205,12 +205,12 @@ def verificar_proyecto(
                         "escena": sid,
                         "tipo": "asset_3d",
                         "recurso": str(asset_id),
-                        "motivo": "Modelo/textura 3D no encontrado en recursos/assets_3d/. Descárgalo con descargar_polyhaven.py o pídelo al usuario.",
+                        "motivo": "Modelo/textura 3D no encontrado en recursos/assets_3d/. Descárgalo con buscar_3d_libre.py o pídelo al usuario.",
                     }
                 )
 
         # 4. Créditos obligatorios en componentes fotográficos/documentales
-        if comp in ("imagen", "archive_photo_full", "archive_photo_card", "foto_25d", "dato_sobre_evidencia", "plano_tecnico_svg"):
+        if comp in ("foto_25d", "dato_sobre_evidencia", "plano_tecnico_svg"):
             if not str(params.get("credito") or "").strip():
                 sin_credito.append({"escena": sid, "campo": "credito", "componente": comp})
         elif comp == "evidencia_split":

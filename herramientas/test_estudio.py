@@ -25,8 +25,8 @@ class Estudio(unittest.TestCase):
                                 "id": "S1",
                                 "start": 0,
                                 "duration": 2,
-                                "componente": "titulo",
-                                "params": {"titulo": "A", "subtitulo": "B"},
+                                "componente": "nota_manuscrita",
+                                "params": {"texto": "A", "subtexto": "B"},
                             }
                         ],
                     }
@@ -41,14 +41,14 @@ class Estudio(unittest.TestCase):
 
         ruta = self.p / "plan_escenas_v10.json"
         plan = json.loads(ruta.read_text())
-        plan["escenas"][0]["params"] = {"titulo": "local"}
+        plan["escenas"][0]["params"] = {"texto": "local"}
         ruta.write_text(json.dumps(plan))
         lateral = ruta.with_suffix(".parametros.json")
         lateral.write_text(
             json.dumps(
                 {
                     "S1": {
-                        "titulo": "externo",
+                        "texto": "externo",
                         "subtitulo": "x" * 100,
                         "imagen": "foto.png",
                     }
@@ -56,17 +56,20 @@ class Estudio(unittest.TestCase):
             )
         )
         datos = cargar_plan(ruta)
-        self.assertEqual(datos["escenas"][0]["params"]["titulo"], "local")
+        self.assertEqual(datos["escenas"][0]["params"]["texto"], "local")
         avisos = [a["aviso"] for a in analizar(datos)["avisos"]]
         self.assertIn("texto denso para la duración", avisos)
         self.assertIn("imagen sin crédito", avisos)
+        # Añade crédito para comprobar que el compilador dry-run también pasa por analizar()
+        lateral.write_text(json.dumps({"S1": {"texto": "externo", "subtitulo": "x" * 100, "imagen": "foto.png", "credito": "Archivo"}}))
+        datos_ok = cargar_plan(ruta)
         with patch("revision_plan.analizar", wraps=analizar) as revisar:
             compilar_plan(ruta, self.p / "hf", True)
-            revisar.assert_called_once_with(datos)
+            revisar.assert_called_once_with(datos_ok)
 
     def test_cache_efectiva(self):
         ruta = self.p / "plan_escenas_v10.parametros.json"
-        ruta.write_text(json.dumps({"S1": {"titulo": "oculto"}}))
+        ruta.write_text(json.dumps({"S1": {"texto": "oculto"}}))
         self.assertEqual(self.a["escenas"], estado(self.p)["escenas"])
         ruta.write_text(json.dumps({"S1": {"acento": "#FFDD44"}}))
         self.assertNotEqual(self.a["escenas"], estado(self.p)["escenas"])
@@ -78,7 +81,7 @@ class Estudio(unittest.TestCase):
             "estilo": 2,
             "duracion_total": 10,
             "escenas": [
-                {"motor": "gsap", "componente": "titulo", "start": 0, "duration": 10}
+                {"motor": "gsap", "componente": "nota_manuscrita", "start": 0, "duration": 10}
             ],
         }
         with self.assertRaises(ValueError):
@@ -116,8 +119,8 @@ class Estudio(unittest.TestCase):
             tomas=[
                 dict(src="foto.png", credito="Propia", duration=2),
                 dict(
-                    componente="titulo",
-                    params={"titulo": "A", "subtitulo": "B"},
+                    componente="nota_manuscrita",
+                    params={"texto": "A", "subtexto": "B"},
                     duration=3,
                 ),
             ],
@@ -188,6 +191,10 @@ class Estudio(unittest.TestCase):
     def test_datos(self):
         with self.assertRaises(ValueError):
             render_overlay_item(
+                1, {"start": 0, "componente": "documento_resaltado"}, cargar_catalogo()
+            )
+        with self.assertRaises(ValueError):
+            render_overlay_item(
                 1, {"start": 0, "componente": "historical_date"}, cargar_catalogo()
             )
 
@@ -205,36 +212,12 @@ class Estudio(unittest.TestCase):
         with self.assertRaises(ValueError):
             estado(self.p)
 
-    def test_paneles(self):
-        p = dict(
-            titulo="A",
-            subtitulo="B",
-            texto="C",
-            fuente="D",
-            valor=20,
-            izquierda="E",
-            derecha="F",
-            pasos=["G"],
-            datos={"H": 50},
-            imagen="assets/img.png",
-            credito="I",
-            numero=1,
-        )
-        for cid in [
-            "titulo",
-            "cita",
-            "progreso",
-            "comparacion",
-            "secuencia",
-            "grafico_barras",
-            "imagen",
-            "capitulo",
-        ]:
-            html, _, tl = render_overlay_item(
-                1, dict(componente=cid, start=0, params=p), cargar_catalogo()
-            )
-            self.assertIn("ve-layer", html)
-            self.assertIn("opacity", tl)
+    def test_componentes_activos_sin_legados(self):
+        cat = cargar_catalogo()
+        for retirado in ("titulo", "cita", "historical_date", "route_overlay", "dramatic_counter"):
+            self.assertNotIn(retirado, cat)
+        for activo in ("documento_resaltado", "foto_25d", "contador_pro", "aroll_checklist", "narrativa_ticket"):
+            self.assertIn(activo, cat)
 
     def test_documental_pro_y_threejs(self):
         catalogo = cargar_catalogo()
@@ -316,7 +299,7 @@ class Estudio(unittest.TestCase):
             plan_p.write_text(
                 json.dumps(
                     dict(
-                        estilo=3,
+                        estilo=1,
                         duracion_total=24,
                         width=w,
                         height=h,
@@ -333,6 +316,7 @@ class Estudio(unittest.TestCase):
             self.assertIn("importmap", idx_txt)
             self.assertIn('data-composition-src="compositions/escena_25d_threejs.html"', idx_txt)
             self.assertNotIn("drop-shadow(", ed_txt)
+            self.assertNotIn("dp-grain", ed_txt)
             self.assertIn("dp-hl-inline", ed_txt)
             self.assertIn("dp-25d-fg", ed_txt)
 
@@ -384,7 +368,7 @@ class Estudio(unittest.TestCase):
         (hf / "assets/fotos/s.png").write_bytes(b"png")
         (hf / "index.html").write_text("<html></html>", encoding="utf-8")
         plan_25d = {
-            "estilo": 3,
+            "estilo": 1,
             "duracion_total": 10,
             "escenas": [
                 {

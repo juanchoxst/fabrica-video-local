@@ -148,6 +148,8 @@ Atajos directos desde consola / PowerShell:
   Estudio.cmd voz [--aplicar]    Simula o borra el banco global de voz clonada Qwen.
   Estudio.cmd instalar [modulo]  Ejecuta instalar.py (estado, base, audio, whisper, voz, portables).
   Estudio.cmd auditar            Audita privacidad Git + ejecuta todas las pruebas unitarias.
+  Estudio.cmd candado [estado|bloquear|desbloquear|verificar|restaurar]
+                                 Protege el núcleo del estudio contra ediciones accidentales de agentes IA.
 """
     )
 
@@ -178,6 +180,8 @@ def ejecutar_comando_directo(argv: list[str]) -> int:
         return _ejecutar_py("instalar.py", *(resto or ["estado"]))
     if cmd in ("auditar", "audit", "tests"):
         return _ejecutar_py("auditar_repo.py", "--todo", "--con-tests")
+    if cmd in ("candado", "lock", "bloquear"):
+        return _ejecutar_py("candado_nucleo.py", *(resto or ["estado"]))
     print(f"Subcomando desconocido: '{cmd}'. Usa 'Estudio.cmd ayuda' para ver las opciones.")
     return 1
 
@@ -221,11 +225,13 @@ def bucle_menu() -> int:
         print("     -> Comprueba o instala HyperFrames, Audio, Whisper, Voz y Portables.")
         print(" 10. Auditar privacidad Git + correr pruebas unitarias")
         print("     -> Comprueba antes de subir a GitHub que todo esté limpio y en verde.")
+        print(" 11. Candado del núcleo del estudio (ver estado / bloquear / restaurar)")
+        print("     -> Impide que agentes IA (Codex, Cline, Astra, etc.) toquen herramientas o skills.")
         print("\n  0. Salir")
         print("-" * 76)
 
         try:
-            op = input("Elige una opción (0-10): ").strip()
+            op = input("Elige una opción (0-11): ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -265,8 +271,21 @@ def bucle_menu() -> int:
             print("\nEjecutando auditoría de privacidad Git y pruebas unitarias...\n")
             _ejecutar_py("auditar_repo.py", "--todo", "--con-tests")
             _pausa()
+        elif op == "11":
+            print("\n=== CANDADO DEL NÚCLEO DEL ESTUDIO ===")
+            _ejecutar_py("candado_nucleo.py", "estado")
+            print("\n  1. Activar candado (bloquear núcleo en Solo Lectura)")
+            print("  2. Verificar integridad completa (SHA-256 + Solo Lectura)")
+            print("  3. Abrir candado temporalmente (solo si vas a modificar el estudio)")
+            print("  4. Restaurar núcleo desde el último punto seguro (no toca proyectos/)")
+            print("  0. Volver")
+            sub = input("\nElige una opción: ").strip()
+            mapa_c = {"1": "bloquear", "2": "verificar", "3": "desbloquear", "4": "restaurar"}
+            if sub in mapa_c:
+                _ejecutar_py("candado_nucleo.py", mapa_c[sub])
+            _pausa()
         else:
-            print(f"\nOpción no reconocida: '{op}'. Escribe un número del 0 al 10.")
+            print(f"\nOpción no reconocida: '{op}'. Escribe un número del 0 al 11.")
             _pausa()
 
 

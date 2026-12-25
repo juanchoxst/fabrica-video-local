@@ -1,4 +1,4 @@
-"""Pruebas automatizadas de las mejoras: 5 Estilos Reales, 5 Look Packs, Gestor y Mapas Neón."""
+"""Pruebas automatizadas del estudio: 3 Formatos Ganadores, 4 Look Packs, Audio Humano, Video Real, DaVinci y Mapas Neón."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ class TestMejorasEstudio(unittest.TestCase):
         self.p = Path(tmp.name)
 
     def test_look_packs_y_fuentes_sin_bangers(self):
-        self.assertEqual(len(LOOK_PACKS), 5)
+        self.assertEqual(len(LOOK_PACKS), 4)
         archivos = [f["archivo"] for f in FUENTES_ESTUDIO]
         self.assertNotIn("Bangers-Regular.ttf", archivos)
         self.assertGreaterEqual(len(archivos), 16)
@@ -39,6 +39,7 @@ class TestMejorasEstudio(unittest.TestCase):
         # Alias legados resuelven sin romper proyectos previos
         self.assertEqual(obtener_look_pack("cronica_ilustrada")["id"], "editorial_claro")
         self.assertEqual(obtener_look_pack("estudio_nocturno")["id"], "prensa_archivo")
+        self.assertEqual(obtener_look_pack("impacto_viral")["id"], "prensa_archivo")
         with self.assertRaises(ValueError):
             obtener_look_pack("pack_inexistente")
 
@@ -57,7 +58,7 @@ class TestMejorasEstudio(unittest.TestCase):
         )
         plan_p = self.p / "plan_escenas.json"
         plan = {
-            "estilo": 3,
+            "estilo": 1,
             "look_pack": "prensa_archivo",
             "duracion_total": 14.0,
             "width": 1080,
@@ -126,11 +127,11 @@ class TestMejorasEstudio(unittest.TestCase):
         self.assertIn("dp-whip-panel", ed)
         self.assertNotIn("drop-shadow(", ed)
 
-    def test_catalogo_5_estilos_sin_hojas_graficas_y_estilo_2_hibrido(self):
+    def test_catalogo_3_formatos_ganadores_y_narrativa_hibrida(self):
         cat_dir = ROOT / "recursos" / "catalogo_estilos"
         cat_path = cat_dir / "catalogo_maestro.json"
         cat = json.loads(cat_path.read_text(encoding="utf-8"))
-        self.assertEqual([e["id"] for e in cat["estilos_maestros"]], [1, 2, 3, 4, 5])
+        self.assertEqual([e["id"] for e in cat["estilos_maestros"]], [1, 2, 3])
         self.assertEqual(list(cat_dir.glob("catalogo_*_estilos.png")), [])
         self.assertFalse((cat_dir / "index.html").exists())
 
@@ -172,7 +173,7 @@ class TestMejorasEstudio(unittest.TestCase):
         (self.p / "plan_escenas.json").write_text(
             json.dumps(
                 {
-                    "estilo": 3,
+                    "estilo": 1,
                     "duracion_total": 5.0,
                     "escenas": [
                         {
@@ -197,13 +198,16 @@ class TestMejorasEstudio(unittest.TestCase):
         with self.assertRaises(ValueError):
             gestor._validar_slug_proyecto("../hack")
         st = gestor.estado_estudio()
-        self.assertEqual(len(st["estilos_maestros"]), 5)
-        self.assertEqual(len(st["look_packs"]), 5)
+        self.assertEqual(len(st["estilos_maestros"]), 3)
+        self.assertEqual(len(st["look_packs"]), 4)
         ids_lp = [lp["id"] for lp in st["look_packs"]]
         self.assertIn("codice_sacro", ids_lp)
         self.assertIn("radar_tecnico", ids_lp)
         self.assertIn("sculta", st["herramientas"])
         self.assertIn("gsap_plugins", st["herramientas"])
+        self.assertTrue(st["herramientas"]["buscar_video_real"])
+        self.assertTrue(st["herramientas"]["exportar_davinci"])
+        self.assertTrue(st["herramientas"]["audio_humano_pro"])
 
     def test_sculta_compilacion_real_y_plano_svg(self):
         import sculta_prop
@@ -259,7 +263,7 @@ class TestMejorasEstudio(unittest.TestCase):
         (hf / "assets" / "fotos" / "plano.svg").write_text("<svg></svg>", encoding="utf-8")
         plan_p = self.p / "plan_bp.json"
         plan = {
-            "estilo": 4,
+            "estilo": 1,
             "look_pack": "radar_tecnico",
             "duracion_total": 5.0,
             "width": 1080,
@@ -322,7 +326,7 @@ class TestMejorasEstudio(unittest.TestCase):
         (hf / "assets" / "escenas" / "casa.svg").write_text("<svg viewBox='0 0 100 100'></svg>", encoding="utf-8")
         plan_p = self.p / "plan_n2d.json"
         plan = {
-            "estilo": 1,
+            "estilo": 2,
             "look_pack": "editorial_claro",
             "duracion_total": 24.0,
             "width": 1080,
@@ -400,18 +404,15 @@ class TestMejorasEstudio(unittest.TestCase):
         self.assertIn("n2d-pill", ed)
         self.assertNotIn("drop-shadow(", ed)
         res = comprobar(plan, hf)
-        self.assertEqual(res["estilo"], 1)
+        self.assertEqual(res["estilo"], 2)
         self.assertEqual(res["look_pack"], "editorial_claro")
         self.assertEqual(res["cobertura_pct"], 100.0)
 
-    def test_estilo_4_objetos_3d_y_modulos_camara_25d(self):
+    def test_formato_1_objetos_3d_y_camara_cine(self):
         import blender_camara_cine as bcc
-        import blender_escena_25d as b25
 
         self.assertIn("retrato_85", bcc.LENTES_CINE)
         self.assertEqual(bcc.obtener_lente("retrato_85")["lens_mm"], 85.0)
-        self.assertIn("suelo_protagonistas", b25.CAPAS_25D_DEFECTO)
-        self.assertEqual(len(b25.CAPAS_25D_DEFECTO), 6)
 
         hf = self.p / "hf_3d"
         (hf / "assets" / "clips_3d").mkdir(parents=True)
@@ -421,7 +422,7 @@ class TestMejorasEstudio(unittest.TestCase):
             encoding="utf-8",
         )
         plan = {
-            "estilo": 4,
+            "estilo": 1,
             "look_pack": "radar_tecnico",
             "duracion_total": 10.0,
             "escenas": [
@@ -436,7 +437,7 @@ class TestMejorasEstudio(unittest.TestCase):
             ],
         }
         res = comprobar(plan, hf)
-        self.assertEqual(res["estilo"], 4)
+        self.assertEqual(res["estilo"], 1)
         self.assertEqual(res["look_pack"], "radar_tecnico")
         self.assertEqual(res["cobertura_pct"], 100.0)
 
@@ -573,14 +574,14 @@ class TestMejorasEstudio(unittest.TestCase):
         self.assertAlmostEqual(mapear_tiempos_voz(5.0, [(0.0, 0.0), (10.0, 12.0)]), 6.0)
 
         catalogo = cargar_catalogo()
-        self.assertGreaterEqual(len(catalogo), 49)
+        self.assertEqual(len(catalogo), 30)
         hf = self.p / "hf_mp"
         (hf / "assets" / "fotos").mkdir(parents=True)
         (hf / "assets" / "fotos" / "antes.jpg").write_bytes(b"a")
         (hf / "assets" / "fotos" / "despues.jpg").write_bytes(b"b")
         plan_p = self.p / "plan_mp.json"
         plan = {
-            "estilo": 4,
+            "estilo": 1,
             "look_pack": "radar_tecnico",
             "duracion_total": 31.0,
             "width": 1080,
@@ -710,8 +711,8 @@ class TestMejorasEstudio(unittest.TestCase):
         hf = self.p / "hf_aroll"
         plan_p = self.p / "plan_aroll.json"
         plan = {
-            "estilo": 5,
-            "look_pack": "impacto_viral",
+            "estilo": 3,
+            "look_pack": "editorial_claro",
             "duracion_total": 24.0,
             "width": 1080,
             "height": 1920,
@@ -949,6 +950,126 @@ class TestMejorasEstudio(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(chk.returncode, 0, chk.stderr)
+
+    def test_fase2_y_fase3_audio_humano_video_real_y_davinci(self):
+        import audio_humano_pro as ahp
+        import buscar_video_real as bvr
+        import exportar_davinci as edav
+        import xml.etree.ElementTree as ET
+
+        # 1. Pipeline voz humana real (dry-run + filtro de silencios)
+        filtro = ahp.construir_filtro_silencios(umbral_db=-42.0, max_pausa_s=0.55, conservar_s=0.20)
+        self.assertIn("silenceremove", filtro)
+        self.assertIn("-42.0dB", filtro)
+        plan_voz = ahp.planificar_pipeline_humano(
+            self.p / "cruda.wav", self.p / "proy", limpiar="dereverb", recortar_silencios=True, transcribir=True
+        )
+        self.assertIn("uvr_dereverb", plan_voz["pasos"])
+        self.assertIn("recortar_silencios_naturales", plan_voz["pasos"])
+        with self.assertRaises(ValueError):
+            ahp.planificar_pipeline_humano(self.p / "cruda.wav", self.p / "proy", limpiar="invalido")
+
+        # 2. Normalización de vídeo real seek-exacto (30 fps, gop 15, sin B-frames)
+        cmd = bvr.construir_cmd_normalizar_clip(self.p / "in.webm", self.p / "out.mp4", fps=30, max_duracion=5.0, inicio=1.5)
+        self.assertIn("-bf", cmd)
+        self.assertIn("0", cmd)
+        self.assertIn("yuv420p", cmd)
+        self.assertIn("-an", cmd)
+
+        # 3. Exportador FCPXML 1.9 válido para DaVinci Resolve 21
+        proy = self.p / "demo_davinci"
+        hf = proy / "hf_video"
+        (hf / "assets" / "clips").mkdir(parents=True)
+        (hf / "assets" / "clips" / "toma1.mp4").write_bytes(b"mp4")
+        (hf / "assets" / "audio_master.wav").write_bytes(b"wav")
+        (proy / "locucion_completa.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nHola\n", encoding="utf-8")
+        (proy / "plan_escenas.json").write_text(
+            json.dumps(
+                {
+                    "estilo": 1,
+                    "look_pack": "prensa_archivo",
+                    "duracion_total": 10.0,
+                    "width": 1080,
+                    "height": 1920,
+                    "audio": "assets/audio_master.wav",
+                    "escenas": [
+                        {"id": "S01_Real", "motor": "video", "src": "assets/clips/toma1.mp4", "start": 0.0, "duration": 6.0},
+                        {"id": "S02_Doc", "componente": "documento_resaltado", "start": 6.0, "duration": 4.0, "params": {"fuente": "Oficial", "frase_clave": "Dato"}},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        res_dav = edav.exportar_paquete_davinci(proy)
+        self.assertTrue(res_dav["ok"])
+        xml_path = Path(res_dav["fcpxml"])
+        self.assertTrue(xml_path.is_file())
+        self.assertIn("locucion_completa.srt", res_dav["srts"])
+        tree = ET.fromstring(xml_path.read_text(encoding="utf-8"))
+        self.assertEqual(tree.tag, "fcpxml")
+        self.assertEqual(tree.attrib.get("version"), "1.9")
+        self.assertIn("S01_Real", xml_path.read_text(encoding="utf-8"))
+        self.assertIn("S02_Doc", xml_path.read_text(encoding="utf-8"))
+
+        # 4. Detector de perfiles vocales duplicados y piso de sala en generar_guion.py
+        import subprocess
+
+        qpy = ROOT / "herramientas" / "qwen-tts" / ".venv" / "Scripts" / "python.exe"
+        if qpy.is_file():
+            chk_q = subprocess.run(
+                [
+                    str(qpy),
+                    "-c",
+                    "\n".join(
+                        [
+                            "import sys",
+                            f"sys.path.insert(0, r'{ROOT / 'herramientas' / 'qwen-tts'}')",
+                            "import generar_guion as gg",
+                            "avisos = gg.detectar_perfiles_duplicados([{'perfil':'narrador','ref_audio':'a.wav'},{'perfil':'documental','ref_audio':'a.wav'}])",
+                            "assert len(avisos) == 1 and 'MISMO audio' in avisos[0]",
+                            "p = gg.generar_pausa_natural(24000, 0.3, piso_db=-68.0)",
+                            "assert len(p) == 7200 and float(abs(p).max()) > 0.0 and float(abs(p).max()) < 0.01",
+                        ]
+                    ),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(chk_q.returncode, 0, chk_q.stderr)
+
+    def test_candado_nucleo_solo_lectura_e_integridad(self):
+        import candado_nucleo as cn
+
+        # Crear mini-estudio temporal aislado para probar bloqueo, rechazo de escritura y detección
+        fake = self.p / "mini_estudio"
+        (fake / "herramientas").mkdir(parents=True)
+        (fake / "proyectos" / "mi_video").mkdir(parents=True)
+        (fake / "AGENTS.md").write_text("# Reglas\n", encoding="utf-8")
+        (fake / "herramientas" / "motor.py").write_text("x = 1\n", encoding="utf-8")
+        (fake / "proyectos" / "mi_video" / "guion.json").write_text("[]", encoding="utf-8")
+
+        try:
+            res = cn.bloquear_nucleo(fake)
+            self.assertEqual(res["total_archivos"], 2)
+            rep = cn.verificar_nucleo(fake)
+            self.assertTrue(rep["ok"], rep)
+
+            # Los archivos del núcleo deben bloquear escritura directa con PermissionError
+            with self.assertRaises(PermissionError):
+                (fake / "herramientas" / "motor.py").write_text("hack = True\n", encoding="utf-8")
+
+            # proyectos/ sigue 100 % escribible
+            (fake / "proyectos" / "mi_video" / "nuevo.txt").write_text("ok", encoding="utf-8")
+            self.assertTrue((fake / "proyectos" / "mi_video" / "nuevo.txt").is_file())
+
+            # Si alguien crea un archivo no autorizado en herramientas/, verificar_nucleo lo detecta
+            (fake / "herramientas" / "intruso.py").write_text("y = 2\n", encoding="utf-8")
+            rep2 = cn.verificar_nucleo(fake)
+            self.assertFalse(rep2["ok"])
+            self.assertIn("herramientas/intruso.py", rep2["nuevos_no_autorizados"])
+        finally:
+            cn.desbloquear_nucleo(fake)
 
 
 if __name__ == "__main__":

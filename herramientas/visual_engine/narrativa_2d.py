@@ -1,12 +1,9 @@
-"""Componentes de Ilustración Narrativa 2D/2.5D y Objetos Diegéticos para HyperFrames Pro.
+"""Objetos Diegéticos de Datos para HyperFrames Pro (tickets, facturas, relojes y pantallas).
 
-Basado en la gramática visual de crónicas ilustradas de alta retención:
-- Un solo universo visual ilustrado coherente (escenas vectoriales SVG/HTML con personajes vivos).
-- Datos integrados dentro de objetos del mundo (tickets impresos, facturas/pergaminos sobre mesa,
-  relojes/celulares, pantallas de datos) en lugar de diapositivas planas.
-- Pastillas limpias de alto contraste arriba a la izquierda (máximo 2, sin tapar a los personajes).
-- 0 filter: drop-shadow() (rendimiento GPU limpio en Chromium/HyperFrames).
-- 100 % determinista y seek-safe con GSAP en 9:16 (zona segura) y 16:9 (YouTube 4K).
+Regla permanente:
+- Uso exclusivo para datos integrados en objetos físicos (tickets, facturas, relojes, pantallas).
+- PROHIBIDO dibujar personajes humanos o escenas dramáticas escribiendo <svg> en código.
+- 0 filter: drop-shadow(), 100 % determinista y seek-safe en GSAP (9:16 zona segura y 16:9).
 """
 
 from __future__ import annotations

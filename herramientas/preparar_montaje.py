@@ -60,8 +60,8 @@ def preparar(d, hf):
                     raise ValueError(f"Falta crédito en {sc['id']}")
                 sc.update(
                     motor="visual_engine",
-                    componente="imagen",
-                    params={"imagen": t["src"], "credito": t["credito"]},
+                    componente="foto_25d",
+                    params={"fondo": t["src"], "credito": t["credito"]},
                 )
             elif f.suffix.lower() == ".html":
                 if dur is None:

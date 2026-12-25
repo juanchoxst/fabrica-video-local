@@ -157,12 +157,13 @@ class TestSubtitulosHF(unittest.TestCase):
             self.assertIn("SplitText.min.js", idx_html)
             self.assertTrue((hf_dir / "assets/vendor/addons/environments/RoomEnvironment.js").is_file())
 
-        # 2. catalogo.json oculta widgets legados (ej. mapas falsos SVG route_overlay)
+        # 2. catalogo.json eliminó widgets legados y diapositivas editoriales planas
         cat = json.loads((HERR / "visual_engine/catalogo.json").read_text(encoding="utf-8"))
         by_id = {c["id"]: c for c in cat["componentes"]}
-        self.assertTrue(by_id["route_overlay"].get("legado"))
-        self.assertTrue(by_id["distance_marker"].get("legado"))
-        self.assertFalse(by_id["contador_pro"].get("legado", False))
+        self.assertNotIn("route_overlay", by_id)
+        self.assertNotIn("distance_marker", by_id)
+        self.assertNotIn("titulo", by_id)
+        self.assertIn("contador_pro", by_id)
 
         # 3. Plantilla Manim Pro conectada a los 5 Look Packs
         pal = grafica_pro.paleta_manim_desde_pack("radar_tecnico")

@@ -62,7 +62,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "codice_sacro": {
         "nombre": "Códice & Historia Épica",
         "descripcion": "Solemnidad cinematográfica para relatos bíblicos e historia antigua: Cinzel + Cormorant, obsidiana cálida, oro envejecido y pergamino.",
-        "ideal_para": [1, 2, 3],
+        "ideal_para": [2],
         "paleta_editorial": "tinta",
         "fuente_titulo": '"JV_Cinzel", "JV_Playfair", serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -87,7 +87,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "prensa_archivo": {
         "nombre": "Prensa & Archivo Investigativo",
         "descripcion": "Editorial documental estilo prensa de investigación: Playfair + Lora + JetBrains Mono, carbón cálido, papel y rojo editorial.",
-        "ideal_para": [3, 2, 5],
+        "ideal_para": [1, 2, 3],
         "paleta_editorial": "tinta",
         "fuente_titulo": '"JV_Playfair", "JV_Oswald", Georgia, serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -112,7 +112,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "radar_tecnico": {
         "nombre": "Radar Técnico & Datos",
         "descripcion": "Precisión cartográfica, ciencia, escalas 3D y finanzas: Space Grotesk + JetBrains Mono, azul abismo, cian táctico y cortes limpios.",
-        "ideal_para": [4],
+        "ideal_para": [1, 3],
         "paleta_editorial": "oceano",
         "fuente_titulo": '"JV_SpaceGrotesk", "JV_Oswald", sans-serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -137,7 +137,7 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
     "editorial_claro": {
         "nombre": "Editorial Limpio (Luz de Día)",
         "descripcion": "Alternativa luminosa sobre marfil limpio: Playfair + Plus Jakarta, grafito nítido y terracota editorial de revista.",
-        "ideal_para": [1, 3, 4],
+        "ideal_para": [1, 2, 3],
         "paleta_editorial": "marfil",
         "fuente_titulo": '"JV_Playfair", "JV_Oswald", serif',
         "fuente_cuerpo": '"JV_PlusJakarta", "JV_Montserrat", sans-serif',
@@ -159,38 +159,14 @@ LOOK_PACKS: dict[str, dict[str, Any]] = {
         "vineta": 0.32,
         "radio": "0.65cqmin",
     },
-    "impacto_viral": {
-        "nombre": "Alto Impacto Viral",
-        "descripcion": "Ritmo veloz para A-roll, opinión y ganchos de retención: Archivo Black + Montserrat, antracita oscuro y naranja/ámbar.",
-        "ideal_para": [5, 1, 2],
-        "paleta_editorial": "oceano",
-        "fuente_titulo": '"JV_ArchivoBlack", "JV_Anton", "JV_Oswald", sans-serif',
-        "fuente_cuerpo": '"JV_Montserrat", "JV_PlusJakarta", sans-serif',
-        "fuente_serif": '"JV_Lora", Georgia, serif',
-        "fuente_mono": '"JV_JetBrainsMono", monospace',
-        "fuente_mano": '"JV_Caveat", cursive',
-        "fondo": "#090B10",
-        "fondo_sec": "#151923",
-        "tinta": "#FFFFFF",
-        "tinta_suave": "#CBD5E1",
-        "acento": "#FF5A1F",
-        "acento_2": "#FACC15",
-        "papel": "#F9F5EB",
-        "papel_fin": "#EDE5D2",
-        "papel_tinta": "#121318",
-        "resaltado": "#FACC15",
-        "transicion": "zoom_snap",
-        "grano": 0.04,
-        "vineta": 0.85,
-        "radio": "0.5cqmin",
-    },
 }
 
 # Alias de compatibilidad para proyectos antiguos (no aparecen en el catálogo activo)
 LOOK_PACK_ALIASES: dict[str, str] = {
+    "impacto_viral": "prensa_archivo",
     "cronica_ilustrada": "editorial_claro",
     "cine_3d_puro": "radar_tecnico",
-    "vanguardia_cine": "impacto_viral",
+    "vanguardia_cine": "prensa_archivo",
     "cel_narrativo": "editorial_claro",
     "estudio_nocturno": "prensa_archivo",
 }

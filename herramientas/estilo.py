@@ -1,11 +1,9 @@
-"""Comprueba la elección de estilo contra los planos programados y el montaje real.
+"""Comprueba la elección de formato ganador contra los planos programados y el montaje real.
 
-Catálogo oficial vigente (5 estilos reales probados):
-  1: Cine Ilustrado 2.5D (fotogramas hero coherentes + paralaje real + acabado 35 mm + objetos simbólicos puntuales)
-  2: Cine Híbrido con Vídeo (clips MP4 propios/archivo/autorizados + planos puente 2.5D + objeto simbólico 3D + acabado unificado)
-  3: Documental de Archivo y Museo (fotos verificadas, museos CC0 Cleveland/ArtIC/Wikimedia con relieve 2.5D, documentos, expedientes, mapas)
-  4: Explicador Técnico (mapas satelitales neón con pines geo-anclados, Blender/Three.js solo para objetos/escalas, Manim/datos)
-  5: Cámara Real + Gráficos (A-roll con bokeh RVM/SAM, recortes de charlas/prédicas y gráficos laterales sin tapar rostro)
+Catálogo oficial vigente (3 Formatos Ganadores en Movimiento Real):
+  1: Documental / Explicador en Movimiento Real (vídeo real, mapas neón, documentos, gráficos bespoke / motion-3d / Manim)
+  2: Narrativa Visual Cinematográfica (clips de vídeo reales/autorizados en planos hero + puentes de museo/2.5D)
+  3: Cámara Real + Gráficos y Prédicas (A-roll real con bokeh RVM/SAM, recortes de prédicas y apoyos limpios)
 
 Excepción explícita (nunca automática): estilo = "texto_2d".
 """
@@ -23,19 +21,15 @@ if str(BASE / "visual_engine") not in sys.path:
     sys.path.insert(0, str(BASE / "visual_engine"))
 
 RUTAS = {
-    1: "Cine Ilustrado 2.5D",
-    2: "Cine Híbrido con Vídeo",
-    3: "Documental de Archivo y Museo",
-    4: "Explicador Técnico (Mapas, Objetos 3D y Datos)",
-    5: "Cámara Real + Gráficos (A-roll y Prédicas)",
+    1: "Documental / Explicador en Movimiento Real",
+    2: "Narrativa Visual Cinematográfica (Movimiento Real)",
+    3: "Cámara Real + Gráficos y Prédicas",
 }
 
 TIPOS = {
-    1: {"ilustracion", "capas", "diorama", "objeto", "cine3d", "video", "custom"},
+    1: {"video", "mapa", "archivo", "documento", "diagrama", "objeto", "cine3d", "presentador", "capas", "custom"},
     2: {"video", "ilustracion", "capas", "archivo", "objeto", "cine3d", "mapa", "custom"},
-    3: {"archivo", "documento", "capas", "mapa", "diagrama", "video", "ilustracion", "custom"},
-    4: {"mapa", "objeto", "diagrama", "diorama", "cine3d", "capas", "ilustracion", "custom"},
-    5: {"presentador", "video", "capas", "archivo", "documento", "mapa", "diagrama", "custom"},
+    3: {"presentador", "video", "archivo", "documento", "mapa", "diagrama", "custom"},
 }
 
 
@@ -63,7 +57,7 @@ def comprobar(plan, hf=None):
         return {"estilo": "texto_2d", "look_pack": plan.get("look_pack") or "prensa_archivo"}
     if type(ruta) is not int or ruta not in RUTAS:
         raise ValueError(
-            "Falta estilo (1–5) en el plan. Confirma la elección con el usuario antes de exportar."
+            "Falta formato (1–3) en el plan. Confirma la elección con el usuario antes de exportar."
         )
     dur = float(plan["duracion_total"]) - obtener(plan.get("marca", "ninguna")).get(
         "segundos", 0
@@ -80,17 +74,11 @@ def comprobar(plan, hf=None):
         comp = sc.get("componente")
         tipo = sc.get(
             "visual",
-            {"mapa": "mapa", "video": "video", "cel3d": "cel3d", "custom": "custom", "blender": "cine3d", "threejs": "objeto"}.get(motor),
+            {"mapa": "mapa", "video": "video", "custom": "custom", "blender": "cine3d", "threejs": "objeto"}.get(motor),
         )
 
-        # Clasificación automática de componentes documentales reales
-        if comp in (
-            "imagen",
-            "archive_photo_full",
-            "archive_photo_card",
-            "evidencia_split",
-            "dato_sobre_evidencia",
-        ):
+        # Clasificación automática de componentes activos
+        if comp in ("evidencia_split", "dato_sobre_evidencia"):
             tipo = "archivo"
         elif comp in ("documento_resaltado", "ficha_expediente"):
             tipo = "documento"
@@ -98,12 +86,8 @@ def comprobar(plan, hf=None):
             if str(params.get("imagen") or "").strip():
                 tipo = "archivo"
         elif comp == "foto_25d":
-            # Si lleva sujeto recortado real + fondo, cuenta como 2.5D capas; si es solo fondo, como archivo
             tipo = "capas" if str(params.get("sujeto") or "").strip() else "archivo"
         elif comp in (
-            "object_measurement",
-            "trajectory_comparison",
-            "grafico_barras",
             "cronologia_visual",
             "plano_tecnico_svg",
             "contador_pro",
@@ -112,9 +96,8 @@ def comprobar(plan, hf=None):
             "grafico_donut",
             "tachar_reemplazar",
             "diagrama_flujo_vivo",
+            "cortina_antes_despues",
         ):
-            tipo = "diagrama"
-        elif comp == "cortina_antes_despues":
             tipo = "diagrama"
         elif comp in (
             "aroll_checklist",
@@ -139,7 +122,6 @@ def comprobar(plan, hf=None):
         if tipo not in TIPOS[ruta]:
             continue
 
-        # Reglas específicas de 2.5D / capas reales
         if tipo == "capas":
             if comp == "foto_25d":
                 fondo = str(params.get("fondo") or "").strip()
@@ -162,14 +144,13 @@ def comprobar(plan, hf=None):
         if tipo == "mapa" and motor != "mapa":
             continue
 
-        # Verificación de archivos físicos para escenas basadas en src o fotos de evidencia
-        if comp in ("evidencia_split",):
+        if comp == "evidencia_split":
             if hf and (
                 not _validar_archivo_hf(hf, str(params.get("imagen_a") or ""))
                 or not _validar_archivo_hf(hf, str(params.get("imagen_b") or ""))
             ):
                 continue
-        elif comp in ("imagen", "archive_photo_full", "archive_photo_card", "dato_sobre_evidencia"):
+        elif comp == "dato_sobre_evidencia":
             if hf and not _validar_archivo_hf(hf, str(params.get("imagen") or "")):
                 continue
         elif comp in ("ficha_expediente", "nota_manuscrita"):
@@ -202,15 +183,15 @@ def comprobar(plan, hf=None):
             "aroll_titular_split",
         ):
             pass
-        elif tipo in ("capas", "diorama", "objeto", "presentador", "mapa", "video", "cel3d", "cine3d", "custom"):
+        elif tipo in ("capas", "objeto", "presentador", "mapa", "video", "cine3d", "custom"):
             src = sc.get("src")
-            if not src or motor not in ("blender", "cel3d", "video", "mapa", "threejs", "custom"):
+            if not src or motor not in ("blender", "video", "mapa", "threejs", "custom"):
                 continue
             if hf and not _validar_archivo_hf(hf, src):
                 continue
         elif tipo == "ilustracion":
             src = sc.get("src") or params.get("imagen") or params.get("escena_svg")
-            if not src or motor not in ("blender", "cel3d", "video", "mapa", "threejs", "svg", "visual_engine", "custom"):
+            if not src or motor not in ("blender", "video", "mapa", "threejs", "svg", "visual_engine", "custom"):
                 continue
             if hf and not _validar_archivo_hf(hf, src):
                 continue
@@ -245,21 +226,17 @@ def comprobar(plan, hf=None):
         )
     return {
         "estilo": ruta,
-        "look_pack": plan.get("look_pack") or "codice_sacro",
+        "look_pack": plan.get("look_pack") or "prensa_archivo",
         "cobertura_pct": round(100 * segundos / dur, 1),
         "minimo_pct": minimo,
     }
 
 
-def validar_exportacion(project, hf):
-    config = project / "produccion.json"
-    archivos = (
-        json.loads(config.read_text(encoding="utf-8-sig")).get("archivos", {})
-        if config.exists()
-        else {}
-    )
-    plan_nombre = archivos.get("plan_escenas") or "plan_escenas.json"
-    ruta = (project / plan_nombre).resolve()
-    if ruta.parent != project or not ruta.is_file():
-        raise ValueError("Falta el plan activo para verificar el estilo")
-    return comprobar(cargar_plan(ruta), hf)
+def validar_exportacion(proyecto, hf):
+    from pipeline_incremental import calcular_estado_actual
+
+    archivos = calcular_estado_actual(proyecto)["archivos"]
+    if not archivos.get("plan_escenas"):
+        raise ValueError("Falta plan_escenas.json para comprobar el formato acordado.")
+    plan = cargar_plan(proyecto / archivos["plan_escenas"])
+    return comprobar(plan, hf)
