@@ -41,6 +41,8 @@ ARCHIVOS_RAIZ_PROTEGIDOS = (
     ".clinerules",
     ".cursorrules",
     "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
     "INVENTARIO_ESTUDIO.md",
     "Estudio.cmd",
     "Instalar.cmd",
@@ -49,6 +51,7 @@ ARCHIVOS_RAIZ_PROTEGIDOS = (
 
 CARPETAS_PROTEGIDAS = (
     ".githooks",
+    ".github",
     "documentacion",
     "recursos/catalogo_estilos",
     "herramientas",

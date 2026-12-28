@@ -36,8 +36,7 @@ from revision_plan import cargar_plan
 
 
 def _a_url_file(ruta: Path) -> str:
-    posix = ruta.resolve().as_posix()
-    return "file:///" + quote(posix, safe="/:")
+    return ruta.resolve().as_uri()
 
 
 def _racional_30(segundos: float) -> str:

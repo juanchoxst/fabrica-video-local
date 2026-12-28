@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 KIT = Path(__file__).resolve().parent
 FONTS_SRC = ROOT / "recursos" / "fuentes"
-RUNTIME = Path(os.environ["LOCALAPPDATA"]) / "FabricaVideo/runtime-v1"
+RUNTIME = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "FabricaVideo/runtime-v1"
 VENDOR = KIT / "vendor" if (KIT / "vendor/gsap.min.js").exists() else RUNTIME / "vendor"
 if not (FONTS_SRC / "Montserrat-Variable.ttf").exists():
     FONTS_SRC = RUNTIME / "fuentes"

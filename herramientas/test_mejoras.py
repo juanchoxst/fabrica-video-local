@@ -1,4 +1,4 @@
-"""Pruebas automatizadas del estudio: 3 Formatos Ganadores, 4 Look Packs, Audio Humano, Video Real, DaVinci y Mapas Neón."""
+"""Pruebas automatizadas del estudio: 4 Formatos Oficiales, 4 Look Packs, Audio Humano, Video Real, DaVinci y Mapas Neón."""
 
 from __future__ import annotations
 

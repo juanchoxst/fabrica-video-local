@@ -143,13 +143,32 @@ class TestSubtitulosHF(unittest.TestCase):
         import grafica_pro
 
         # 1. nuevo_proyecto_hf.py no debe crashear con sus defaults (look-pack válido) y debe inyectar plugins GSAP + importmap
+        import os
+
         with tempfile.TemporaryDirectory() as td:
             hf_dir = Path(td) / "hf_demo"
+            env = dict(os.environ)
+            tiene_vendor_local = (HERR / "hyperframes/kit_estudio/vendor/gsap.min.js").is_file()
+            tiene_fuente_local = (ROOT / "recursos/fuentes/Montserrat-Variable.ttf").is_file()
+            if not tiene_vendor_local or not tiene_fuente_local:
+                fake_local = Path(td) / "fake_local"
+                rt = fake_local / "FabricaVideo" / "runtime-v1"
+                (rt / "vendor" / "gsap_plugins").mkdir(parents=True, exist_ok=True)
+                (rt / "vendor" / "addons" / "environments").mkdir(parents=True, exist_ok=True)
+                (rt / "fuentes").mkdir(parents=True, exist_ok=True)
+                (rt / "vendor" / "gsap.min.js").write_text("window.gsap={};", encoding="utf-8")
+                (rt / "vendor" / "three.module.js").write_text("export {};", encoding="utf-8")
+                (rt / "vendor" / "three.core.js").write_text("export {};", encoding="utf-8")
+                (rt / "vendor" / "gsap_plugins" / "SplitText.min.js").write_text("window.SplitText={};", encoding="utf-8")
+                (rt / "vendor" / "addons" / "environments" / "RoomEnvironment.js").write_text("export class RoomEnvironment {}", encoding="utf-8")
+                (rt / "fuentes" / "Montserrat-Variable.ttf").write_bytes(b"ttf")
+                env["LOCALAPPDATA"] = str(fake_local)
             proc = subprocess.run(
                 [sys.executable, "-B", str(HERR / "hyperframes/kit_estudio/nuevo_proyecto_hf.py"), "--dir", str(hf_dir), "--threejs"],
                 capture_output=True,
                 text=True,
                 cwd=str(ROOT),
+                env=env,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             idx_html = (hf_dir / "index.html").read_text(encoding="utf-8")

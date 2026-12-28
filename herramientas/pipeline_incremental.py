@@ -143,7 +143,7 @@ def calcular_estado_actual(proyecto_dir: Path) -> dict[str, Any]:
             }
 
     estado["hashes"]["motor"] = sha256_obj([sha256_file(Path(__file__).parent/f) for f in
-        ("visual_engine/compilar.py","visual_engine/editorial.py","visual_engine/documental_pro.py","visual_engine/look_packs.py","visual_engine/catalogo.json","revision_plan.py","marcas.py","marcas.json")])
+        ("visual_engine/compilar.py","visual_engine/documental_pro.py","visual_engine/motion_pro.py","visual_engine/narrativa_2d.py","visual_engine/aroll_efectos.py","visual_engine/look_packs.py","visual_engine/catalogo.json","revision_plan.py","marcas.py","marcas.json")])
     estado["hashes"]["config"] = sha256_obj([sha256_file(config),sha256_file(proyecto_dir/"mezcla.json")])
     if plan_p:
         estado["hashes"]["plan_base"] = sha256_obj({k:v for k,v in plan.items() if k != "escenas"})

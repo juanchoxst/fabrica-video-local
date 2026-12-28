@@ -1,6 +1,6 @@
 """Look Packs de dirección de arte, banco tipográfico OFL y transiciones GSAP seek-safe.
 
-Separa el MOTOR técnico (Estilo Maestro 1..5) de la DIRECCIÓN DE ARTE (Look Pack),
+Separa el MOTOR técnico (Estilo Maestro 1..4) de la DIRECCIÓN DE ARTE (Look Pack),
 evitando que todos los vídeos compartan la misma paleta, fuentes y transiciones.
 
 Todas las fuentes son SIL OFL (locales en recursos/fuentes/ -> hf_video/assets/fonts/).

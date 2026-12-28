@@ -25,10 +25,10 @@
     {
       "id": 3,
       "codigo": "animacion_pro",
-      "nombre": "Animación (3D Three.js / 2.5D Ilustrada / Blender / Manim)",
-      "tag": "Motion Graphics 3D, ilustración animada, dioramas y datos",
-      "resumen": "Piezas 100 % animadas en tu PC sin depender de clips stock: (a) Motion Graphics 3D en Three.js con 10 estilos de plató (motion-3d), (b) Ilustración hero animada con profundidad 3D GPU (profundidad_3d.py / paralaje_nativo_25d.py) y objetos diegéticos, (c) objetos/dioramas 3D PBR en Blender 5.3 + Sculta, o (d) animación matemática/datos en Manim CE + GSAP Pro.",
-      "motores": ["motion-3d (Three.js 10 estilos)", "profundidad_3d.py / paralaje_nativo_25d.py", "Blender 5.3 + Sculta + blender_lookdev_pro", "Manim CE", "HyperFrames + GSAP 3.15 Pro"],
+      "nombre": "Animación 100 % Local (3D Three.js / Blender + Sculta / Manim / 2.5D CC0)",
+      "tag": "Modelado y diseño 100 % local en tu PC (0 generadores online)",
+      "resumen": "Piezas 100 % modeladas y animadas localmente en tu PC/GPU sin generadores online ni consumo de tokens externos: (a) Motion Graphics 3D en Three.js con 10 estilos de plató (motion-3d), (b) objetos/escenas 3D PBR en Blender 5.3 + Sculta + assets CC0 (buscar_3d_libre.py), (c) animación matemática/datos en Manim CE + GSAP Pro, o (d) profundidad 3D GPU (profundidad_3d.py / paralaje_nativo_25d.py) sobre arte propio o de museos CC0. Prohibido invocar image-generator / Nano Banana sin permiso explícito.",
+      "motores": ["motion-3d (Three.js 10 estilos)", "Blender 5.3 + Sculta + blender_lookdev_pro + assets CC0", "Manim CE", "museos CC0 / arte propio + profundidad_3d.py", "HyperFrames + GSAP 3.15 Pro"],
       "look_packs_recomendados": ["editorial_claro", "radar_tecnico", "codice_sacro"],
       "tipos_validos": ["video", "ilustracion", "capas", "objeto", "cine3d", "diagrama", "mapa", "custom"]
     },
@@ -56,8 +56,8 @@
     {"id": 4, "estilo_maestro": 2, "nombre": "Clips hero cinematográficos", "motor": "MP4 propio / autorizado · acabado_cine", "coste": "Externo", "guia": "Movimiento real en los 3–6 momentos emocionales clave del relato (Biblia / historias)."},
     {"id": 5, "estilo_maestro": 2, "nombre": "Arte de museo CC0 con relieve 2.5D", "motor": "buscar_evidencia · escena_25d_cine --modo relieve", "coste": "Bajo", "guia": "Obras de Cleveland, Art Institute of Chicago o Wikimedia CC0 con foco de galería."},
     {"id": 6, "estilo_maestro": 3, "nombre": "Animación Motion 3D (Three.js · 10 estilos)", "motor": "motion-3d (motor/hacer.py)", "coste": "Medio", "guia": "Maquetas, vistas explotadas, producto, rascacielos de datos y circuitos con bokeh y bloom."},
-    {"id": 7, "estilo_maestro": 3, "nombre": "Animación Ilustrada 2.5D / Profundidad GPU", "motor": "image-generator · profundidad_3d · paralaje_nativo_25d", "coste": "Medio", "guia": "Fotogramas hero ilustrados con profundidad 3D real, rack focus, partículas y objetos diegéticos."},
-    {"id": 8, "estilo_maestro": 3, "nombre": "Animación 3D PBR (Blender) o Datos (Manim)", "motor": "Blender 5.3 + Sculta · Manim CE · GSAP Pro", "coste": "Medio", "guia": "Objetos hero PBR con lookdev cinematográfico o gráficas matemáticas/financieras precisas."},
+    {"id": 7, "estilo_maestro": 3, "nombre": "Profundidad 2.5D GPU sobre arte propio o museos CC0", "motor": "buscar_evidencia (CC0) / arte propio · profundidad_3d · paralaje_nativo_25d", "coste": "Local (0 tokens)", "guia": "Profundidad 3D real, rack focus y partículas sobre obras CC0 o arte aportado por el usuario (prohibido llamar a image-generator/Nano Banana sin permiso explícito)."},
+    {"id": 8, "estilo_maestro": 3, "nombre": "Animación 3D PBR (Blender + Sculta + Assets CC0) o Datos (Manim)", "motor": "Blender 5.3 + Sculta + buscar_3d_libre · Manim CE · GSAP Pro", "coste": "Local (0 tokens)", "guia": "Escenas, dioramas y objetos hero PBR modelados localmente con lookdev cinematográfico o gráficas matemáticas precisas."},
     {"id": 9, "estilo_maestro": 4, "nombre": "Presentador en cámara + bokeh RVM", "motor": "limpiar_tomas_aroll · mejorar_aroll_gpu", "coste": "Medio", "guia": "Voz real y rostro despejado con punch-in rítmico o corte a B-roll cada 4–6 s."},
     {"id": 10, "estilo_maestro": 4, "nombre": "Apoyos laterales y efectos GPU", "motor": "efectos_aroll_gpu · aroll_efectos", "coste": "Bajo", "guia": "Checklists, sellos, apuntes o palabras detrás del sujeto sin tapar ojos ni subtítulos."}
   ]

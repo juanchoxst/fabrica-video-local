@@ -1,14 +1,19 @@
 # Política de seguridad: LISTA BLANCA ESTRICTA (default-deny).
-# Git solo desciende a las carpetas explícitamente autorizadas; jamás entra en
-# proyectos/, .agents/, recursos/voces_referencia/, .venv/, node_modules/, ace-step/, etc.
+# Git solo desciende a las carpetas y archivos explícitamente autorizados; jamás entra en
+# proyectos/, recursos/voces_referencia/, .venv/, node_modules/, modelos IA ni marcas privadas.
 *
 
-# Raíz y hooks de seguridad
+# Raíz, licencias, CI y hooks de seguridad
 !/.gitignore
 !/README.md
+!/LICENSE
+!/CHANGELOG.md
 !/GEMINI.md
 !/.githooks/
 !/.githooks/pre-commit
+!/.github/
+!/.github/workflows/
+!/.github/workflows/ci.yml
 
 # Accesos rápidos Windows (solo 2: uso diario + instalación inicial)
 !/Estudio.cmd
@@ -28,8 +33,59 @@
 !/recursos/catalogo_estilos/catalogo_maestro.json
 !/recursos/catalogo_estilos/mezclador.html
 
+# 10 Skills genéricas para agentes IA + Motor Three.js Motion 3D (sin binarios .mp4/.ttf ni entorno local)
+!/.agents/
+!/.agents/skills/
+!/.agents/skills/audio-y-voz-pro/
+!/.agents/skills/audio-y-voz-pro/SKILL.md
+!/.agents/skills/camara-aroll-y-predicas/
+!/.agents/skills/camara-aroll-y-predicas/SKILL.md
+!/.agents/skills/cine-3d-puro/
+!/.agents/skills/cine-3d-puro/SKILL.md
+!/.agents/skills/guiones-y-retencion/
+!/.agents/skills/guiones-y-retencion/SKILL.md
+!/.agents/skills/hyperframes-estudio-pro/
+!/.agents/skills/hyperframes-estudio-pro/SKILL.md
+!/.agents/skills/mapas-3d-etiquetados/
+!/.agents/skills/mapas-3d-etiquetados/SKILL.md
+!/.agents/skills/miniaturas-youtube-ctr/
+!/.agents/skills/miniaturas-youtube-ctr/SKILL.md
+!/.agents/skills/narrativa-visual-hibrida/
+!/.agents/skills/narrativa-visual-hibrida/SKILL.md
+!/.agents/skills/produccion-video-completa/
+!/.agents/skills/produccion-video-completa/SKILL.md
+!/.agents/skills/motion-3d/
+!/.agents/skills/motion-3d/SKILL.md
+!/.agents/skills/motion-3d/REFERENCIA.md
+!/.agents/skills/motion-3d/LICENCIAS.md
+!/.agents/skills/motion-3d/prompts/
+!/.agents/skills/motion-3d/prompts/prompts.md
+!/.agents/skills/motion-3d/galeria/
+!/.agents/skills/motion-3d/galeria/index.html
+!/.agents/skills/motion-3d/estilos/
+!/.agents/skills/motion-3d/estilos/*/
+!/.agents/skills/motion-3d/estilos/*/escena.js
+!/.agents/skills/motion-3d/estilos/*/ficha.json
+!/.agents/skills/motion-3d/motor/
+!/.agents/skills/motion-3d/motor/hacer.py
+!/.agents/skills/motion-3d/motor/preparar.py
+!/.agents/skills/motion-3d/motor/medir.py
+!/.agents/skills/motion-3d/motor/galeria.py
+!/.agents/skills/motion-3d/motor/pagina/
+!/.agents/skills/motion-3d/motor/pagina/index.html
+!/.agents/skills/motion-3d/motor/pagina/motor.js
+!/.agents/skills/motion-3d/motor/fuentes/
+!/.agents/skills/motion-3d/motor/fuentes/*-OFL.txt
+!/.agents/skills/motion-3d/motor/three/
+!/.agents/skills/motion-3d/motor/three/LICENSE
+!/.agents/skills/motion-3d/motor/three/three.module.min.js
+!/.agents/skills/motion-3d/motor/three/addons/
+!/.agents/skills/motion-3d/motor/three/addons/*/
+!/.agents/skills/motion-3d/motor/three/addons/*/*.js
+
 # Motor, QA, privacidad y utilidades
 !/herramientas/
+!/herramientas/INDICE_ARQUITECTURA.md
 !/herramientas/_entorno.py
 !/herramientas/acabado_cine.py
 !/herramientas/administrar.py
@@ -54,7 +110,6 @@
 !/herramientas/menu_estudio.py
 !/herramientas/paralaje_nativo_25d.py
 !/herramientas/pipeline_incremental.py
-!/herramientas/portables.json
 !/herramientas/preparar_montaje.py
 !/herramientas/previsualizar.py
 !/herramientas/profundidad_3d.py

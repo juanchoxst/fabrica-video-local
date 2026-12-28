@@ -11,7 +11,7 @@ import numpy as np
 BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "modelos_hf"
 if not MODELS_DIR.exists():
-    MODELS_DIR=Path(os.environ["LOCALAPPDATA"])/"FabricaVideo/modelos"/BASE_DIR.name
+    MODELS_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "FabricaVideo/modelos" / BASE_DIR.name
 os.environ["HF_HOME"] = str(MODELS_DIR)
 os.environ["HUGGINGFACE_HUB_CACHE"] = str(MODELS_DIR / "hub")
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"

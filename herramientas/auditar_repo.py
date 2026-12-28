@@ -46,7 +46,9 @@ PREFIJOS_PROHIBIDOS = (
     "herramientas/sox/",
     "herramientas/ace-step/",
     "herramientas/blender_addons/BlenderGIS/",
-    ".agents/",
+    ".agents/workflows/",
+    ".agents/skills/motion-3d/.trabajo/",
+    ".agents/skills/motion-3d/.venv/",
     ".cache/",
 )
 
@@ -54,6 +56,7 @@ ARCHIVOS_PROHIBIDOS = {
     "AGENTS.md",
     "INVENTARIO_ESTUDIO.md",
     "herramientas/marcas.json",
+    ".agents/skills/motion-3d/motor/entorno.json",
     ".privacidad_local.txt",
     ".env",
 }

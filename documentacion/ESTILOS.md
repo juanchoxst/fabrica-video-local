@@ -11,13 +11,13 @@
 2. **`#2` · Narrativa Visual Cinematográfica (Biblia / Historias)**
    - **Cuándo:** relatos bíblicos, biografías e historias humanas.
    - **Motores:** clips de vídeo reales o generativos autorizados en planos hero + obras maestras de museo CC0 (`escena_25d_cine.py --modo relieve`) o puentes 2.5D.
-3. **`#3` · Animación (3D Three.js / 2.5D Ilustrada / Blender / Manim)**
-   - **Cuándo:** piezas 100 % animadas, explicadores 3D, productos, historias ilustradas o gráficas matemáticas.
+3. **`#3` · Animación 100 % Local (3D Three.js / Blender + Sculta / Manim / 2.5D CC0)**
+   - **Cuándo:** piezas 100 % modeladas y diseñadas localmente en tu PC/GPU sin generadores online ni gasto externo de tokens.
    - **Motores disponibles (elige 1 o combínalos):**
-     - **Animación 3D Three.js (`motion-3d`):** 10 estilos de plató (maquetas, vistas explotadas, producto, rascacielos de datos, circuitos).
-     - **Animación Ilustrada 2.5D (`profundidad_3d.py` / `paralaje_nativo_25d.py`):** fotogramas hero ilustrados con profundidad 3D GPU, rack focus, partículas y objetos diegéticos (`narrativa_2d.py`).
-     - **Animación 3D PBR (`Blender 5.3 + Sculta + blender_lookdev_pro.py`):** objetos hero, arquitectura y escalas.
-     - **Animación de Datos (`Manim CE` + `HyperFrames/GSAP Pro`):** finanzas, curvas y diagramas limpios.
+     - **Animación 3D Three.js (`motion-3d`):** 10 estilos de plató (maquetas, vistas explotadas, producto, rascacielos de datos, circuitos, personajes `ctx.personaje`).
+     - **Animación 3D PBR (`Blender 5.3 + Sculta + blender_lookdev_pro.py + assets CC0`):** objetos hero, dioramas, arquitectura y escalas.
+     - **Animación de Datos (`Manim CE` + `HyperFrames/GSAP Pro`):** finanzas, curvas y diagramas precisos.
+     - **Profundidad 2.5D GPU (`profundidad_3d.py` / `paralaje_nativo_25d.py`):** profundidad 3D real, rack focus y partículas sobre arte propio o museos CC0 (sin generadores online salvo permiso expreso).
 4. **`#4` · Cámara Real + Gráficos y Prédicas**
    - **Cuándo:** presentador a cámara, opinión, podcast y recorte de prédicas largas `16:9 → 9:16`.
    - **Motores:** limpieza de silencios (`limpiar_tomas_aroll.py`) + bokeh óptico RVM FP16 (`mejorar_aroll_gpu.py`) + SAM 2.1 + subtítulos V3 sin caja + apoyos laterales.

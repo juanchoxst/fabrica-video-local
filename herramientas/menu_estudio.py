@@ -116,13 +116,15 @@ def _submenu_instalar() -> None:
     print("Instala dependencias en %LOCALAPPDATA%\\FabricaVideo\\runtime-v1.")
     print("No borra ni modifica tus proyectos, voces ni videos exportados.\n")
     print("  1. Ver estado actual de módulos instalados (solo consulta)")
-    print("  2. Instalar / reparar base (HyperFrames, GSAP, Three.js, fuentes, OpenCV)")
+    print("  2. Instalar / reparar base (HyperFrames, GSAP, Three.js, 16 fuentes OFL, OpenCV)")
     print("  3. Instalar módulo de audio (-14 LUFS: Pedalboard + pyloudnorm)")
     print("  4. Instalar módulo Whisper (subtítulos palabra por palabra)")
     print("  5. Instalar módulo de voz Qwen3-TTS (CUDA)")
+    print("  6. Instalar módulo limpieza vocal neuronal (UVR / audio-separator)")
+    print("  7. Preparar motor Motion 3D (Three.js + WebGL GPU + fuentes)")
     print("  0. Volver")
     op = input("\nElige una opción: ").strip()
-    mapa = {"1": "estado", "2": "base", "3": "audio", "4": "whisper", "5": "voz"}
+    mapa = {"1": "estado", "2": "base", "3": "audio", "4": "whisper", "5": "voz", "6": "limpieza", "7": "motion3d"}
     if op in mapa:
         _ejecutar_py("instalar.py", mapa[op])
 
@@ -146,7 +148,7 @@ Atajos directos desde consola / PowerShell:
                                  Simula o borra TODOS los proyectos + caché temporal
                                  (CONSERVA Exportaciones externas, voces Qwen y modelos IA).
   Estudio.cmd voz [--aplicar]    Simula o borra el banco global de voz clonada Qwen.
-  Estudio.cmd instalar [modulo]  Ejecuta instalar.py (estado, base, audio, whisper, voz, portables).
+  Estudio.cmd instalar [modulo]  Ejecuta instalar.py (estado, base, audio, whisper, voz, limpieza, motion3d).
   Estudio.cmd auditar            Audita privacidad Git + ejecuta todas las pruebas unitarias.
   Estudio.cmd candado [estado|bloquear|desbloquear|verificar|restaurar]
                                  Protege el núcleo del estudio contra ediciones accidentales de agentes IA.
