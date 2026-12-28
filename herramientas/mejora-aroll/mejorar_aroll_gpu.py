@@ -26,7 +26,8 @@ MODEL_PATH = os.path.join(SCRIPT_DIR, "rvm_mobilenetv3_fp16.torchscript")
 _HERR_DIR = os.path.dirname(SCRIPT_DIR)
 if _HERR_DIR not in sys.path:
     sys.path.insert(0, _HERR_DIR)
-from _entorno import find_ffmpeg
+from _entorno import find_ffmpeg, probe_media
+from _gpu_guard import GuardiaTermica, TurnoGPU, liberar_vram
 
 
 def make_gaussian_kernel1d(radius, sigma, device, dtype):
@@ -122,91 +123,123 @@ def main():
     parser.add_argument("--entrada", required=True)
     parser.add_argument("--salida", required=True)
     parser.add_argument("--prueba-frame", type=int, default=-1, help="Si >=0, guarda comparativa antes/después de ese segundo")
-    parser.add_argument("--width", type=int, default=1920)
-    parser.add_argument("--height", type=int, default=1080)
-    parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--width", type=int, default=None, help="Ancho salida (defecto: preserva el de entrada)")
+    parser.add_argument("--height", type=int, default=None, help="Alto salida (defecto: preserva el de entrada)")
+    parser.add_argument("--fps", type=int, default=None, help="FPS salida (defecto: 30 o el nativo redondeado)")
+    parser.add_argument("--umbral-corte", type=float, default=26.0, help="Diferencia media RGB para resetear memoria RVM en cortes de escena.")
     args = parser.parse_args()
 
+    info = probe_media(args.entrada)
+    width = int(args.width or info.get("width") or 1920)
+    height = int(args.height or info.get("height") or 1080)
+    # Asegurar dimensiones pares para yuv420p/NVENC
+    width -= width % 2
+    height -= height % 2
+    fps = int(args.fps or 30)
+
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-    print(f"[Mejora A-Roll GPU] Dispositivo: {device}")
-    model = torch.jit.load(MODEL_PATH, map_location=device).eval()
-
-    kernels = {
-        "bokeh": make_gaussian_kernel1d(14, 7.5, device, torch.float32),
-        "edge": make_gaussian_kernel1d(2, 1.1, device, torch.float32),
-        "skin": make_gaussian_kernel1d(4, 2.0, device, torch.float32),
-        "sharp": make_gaussian_kernel1d(2, 0.9, device, torch.float32),
-    }
-    vignette = make_vignette(args.height, args.width, device, torch.float32)
+    print(f"[Mejora A-Roll GPU] Dispositivo: {device} | Resolución: {width}x{height} @ {fps} fps")
     ffmpeg = find_ffmpeg()
+    guardia = GuardiaTermica(etiqueta="aroll_rvm")
 
-    if args.prueba_frame >= 0:
-        # Extraer 5 frames consecutivos desde el segundo indicado para que RVM estabilice la memoria temporal
-        ss = max(0, args.prueba_frame)
-        cmd_in = [
-            ffmpeg, "-y", "-ss", str(ss), "-i", args.entrada,
-            "-frames:v", "6", "-vf", f"scale={args.width}:{args.height}",
+    with TurnoGPU("aroll_rvm"):
+        model = torch.jit.load(MODEL_PATH, map_location=device).eval()
+
+        kernels = {
+            "bokeh": make_gaussian_kernel1d(14, 7.5, device, torch.float32),
+            "edge": make_gaussian_kernel1d(2, 1.1, device, torch.float32),
+            "skin": make_gaussian_kernel1d(4, 2.0, device, torch.float32),
+            "sharp": make_gaussian_kernel1d(2, 0.9, device, torch.float32),
+        }
+        vignette = make_vignette(height, width, device, torch.float32)
+
+        if args.prueba_frame >= 0:
+            # Extraer 6 frames consecutivos desde el segundo indicado para que RVM estabilice la memoria temporal
+            ss = max(0, args.prueba_frame)
+            cmd_in = [
+                ffmpeg, "-y", "-ss", str(ss), "-i", args.entrada,
+                "-frames:v", "6", "-vf", f"scale={width}:{height}",
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
+            ]
+            raw = subprocess.run(cmd_in, capture_output=True).stdout
+            frame_bytes = width * height * 3
+            rec = [None, None, None, None]
+            orig = None
+            out = None
+            for i in range(len(raw) // frame_bytes):
+                arr = np.frombuffer(raw[i * frame_bytes : (i + 1) * frame_bytes], dtype=np.uint8).reshape(height, width, 3).copy()
+                orig = arr
+                out, rec = procesar_frame_gpu(arr, model, rec, kernels, vignette, device)
+            # Crear comparativa lado a lado (mitad izq original, mitad der mejorado, con línea divisoria)
+            mitad = width // 2
+            comp_img = np.concatenate([orig[:, :mitad], out[:, mitad:]], axis=1)
+            comp_img[:, mitad - 2 : mitad + 2] = [255, 220, 60]
+            Image.fromarray(comp_img).save(args.salida, quality=94)
+            # Guardar también el frame completo mejorado al lado
+            full_path = os.path.splitext(args.salida)[0] + "_completo.jpg"
+            Image.fromarray(out).save(full_path, quality=94)
+            print(f"[OK] Comparativa guardada: {args.salida}")
+            print(f"[OK] Frame mejorado completo: {full_path}")
+            del model
+            liberar_vram()
+            return
+
+        # Procesamiento de video completo en streaming GPU -> NVENC (seek-exacto: -g 15 -bf 0)
+        cmd_dec = [
+            ffmpeg, "-i", args.entrada,
+            "-vf", f"scale={width}:{height},fps={fps}",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
         ]
-        raw = subprocess.run(cmd_in, capture_output=True).stdout
-        frame_bytes = args.width * args.height * 3
+        cmd_enc = [
+            ffmpeg, "-y",
+            "-f", "rawvideo", "-vcodec", "rawvideo",
+            "-s", f"{width}x{height}", "-pix_fmt", "rgb24", "-r", str(fps), "-i", "-",
+            "-i", args.entrada,
+            "-map", "0:v:0", "-map", "1:a:0?",
+            "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "18", "-g", "15", "-bf", "0", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-ar", "48000", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
+            args.salida
+        ]
+        p_dec = subprocess.Popen(cmd_dec, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        p_enc = subprocess.Popen(cmd_enc, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+        frame_bytes = width * height * 3
         rec = [None, None, None, None]
-        orig = None
-        out = None
-        for i in range(len(raw) // frame_bytes):
-            arr = np.frombuffer(raw[i * frame_bytes : (i + 1) * frame_bytes], dtype=np.uint8).reshape(args.height, args.width, 3).copy()
-            orig = arr
-            out, rec = procesar_frame_gpu(arr, model, rec, kernels, vignette, device)
-        # Crear comparativa lado a lado (mitad izq original, mitad der mejorado, con línea divisoria)
-        mitad = args.width // 2
-        comp_img = np.concatenate([orig[:, :mitad], out[:, mitad:]], axis=1)
-        comp_img[:, mitad - 2 : mitad + 2] = [255, 220, 60]
-        Image.fromarray(comp_img).save(args.salida, quality=94)
-        # Guardar también el frame completo mejorado al lado
-        full_path = os.path.splitext(args.salida)[0] + "_completo.jpg"
-        Image.fromarray(out).save(full_path, quality=94)
-        print(f"[OK] Comparativa guardada: {args.salida}")
-        print(f"[OK] Frame mejorado completo: {full_path}")
-        return
+        prev_thumb = None
+        count = 0
+        cortes_reset = 0
+        try:
+            while True:
+                chunk = p_dec.stdout.read(frame_bytes)
+                if len(chunk) < frame_bytes:
+                    break
+                arr = np.frombuffer(chunk, dtype=np.uint8).reshape(height, width, 3).copy()
+                thumb = arr[::16, ::16].astype(np.float32)
+                if prev_thumb is not None:
+                    diff = float(np.mean(np.abs(thumb - prev_thumb)))
+                    if diff > args.umbral_corte:
+                        # Reiniciar estado temporal RVM en cortes de cámara para evitar fantasmas
+                        rec = [None, None, None, None]
+                        cortes_reset += 1
+                prev_thumb = thumb
+                out, rec = procesar_frame_gpu(arr, model, rec, kernels, vignette, device)
+                p_enc.stdin.write(out.tobytes())
+                count += 1
+                if count % 60 == 0:
+                    guardia.revisar()
+                if count % 300 == 0:
+                    print(f"[Mejora A-Roll GPU] {count} frames procesados...", flush=True)
+        finally:
+            p_dec.stdout.close()
+            p_enc.stdin.close()
+            p_dec.wait()
+            rc_enc = p_enc.wait()
+            del model
+            liberar_vram()
 
-    # Procesamiento de video completo en streaming GPU -> NVENC
-    cmd_dec = [
-        ffmpeg, "-i", args.entrada,
-        "-vf", f"scale={args.width}:{args.height},fps={args.fps}",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"
-    ]
-    cmd_enc = [
-        ffmpeg, "-y",
-        "-f", "rawvideo", "-vcodec", "rawvideo",
-        "-s", f"{args.width}x{args.height}", "-pix_fmt", "rgb24", "-r", str(args.fps), "-i", "-",
-        "-i", args.entrada,
-        "-map", "0:v:0", "-map", "1:a:0?",
-        "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "18", "-pix_fmt", "yuv420p",
-        "-c:a", "copy", "-movflags", "+faststart",
-        args.salida
-    ]
-    p_dec = subprocess.Popen(cmd_dec, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    p_enc = subprocess.Popen(cmd_enc, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-
-    frame_bytes = args.width * args.height * 3
-    rec = [None, None, None, None]
-    count = 0
-    while True:
-        chunk = p_dec.stdout.read(frame_bytes)
-        if len(chunk) < frame_bytes:
-            break
-        arr = np.frombuffer(chunk, dtype=np.uint8).reshape(args.height, args.width, 3).copy()
-        out, rec = procesar_frame_gpu(arr, model, rec, kernels, vignette, device)
-        p_enc.stdin.write(out.tobytes())
-        count += 1
-        if count % 300 == 0:
-            print(f"[Mejora A-Roll GPU] {count} frames procesados...", flush=True)
-
-    p_dec.stdout.close()
-    p_enc.stdin.close()
-    p_dec.wait()
-    p_enc.wait()
-    print(f"[OK] Video cinematográfico GPU guardado: {args.salida} ({count} frames)")
+        if rc_enc != 0:
+            raise RuntimeError(f"Error al codificar vídeo mejorado en GPU (rc={rc_enc}).")
+        print(f"[OK] Video cinematográfico GPU guardado: {args.salida} ({count} frames, {cortes_reset} resets en corte)")
 
 
 if __name__ == "__main__":

@@ -52,6 +52,7 @@ MODEL_CATALOG = {
 if str(BASE_DIR.parent) not in sys.path:
     sys.path.insert(0, str(BASE_DIR.parent))
 from _entorno import find_ffmpeg
+from _gpu_guard import GuardiaTermica, TurnoGPU, liberar_vram
 
 
 def parse_points(spec: str | None) -> list[list[float]]:
@@ -84,8 +85,9 @@ def main():
     parser.add_argument("--puntos-neg", default="", help="Puntos negativos opcionales 'x,y;x2,y2' en el fondo.")
     parser.add_argument("--frame-ancla", type=int, default=0, help="Índice del frame donde se colocan los puntos (default: 0).")
     parser.add_argument("--modelo", default="base_plus", choices=["tiny", "base_plus", "large"], help="Tamaño SAM 2.1 (default: base_plus para RTX 5070 8 GB).")
-    parser.add_argument("--preview-frame", type=int, default=None, help="Solo genera preview PNG del frame indicado y sale.")
+    parser.add_argument("--preview-frame", type=int, default=None, help="Solo genera preview PNG del índice de frame indicado y sale.")
     parser.add_argument("--fps", type=float, default=30.0, help="FPS para exportar mascara_luma.mp4 (default: 30).")
+    parser.add_argument("--no-offload", action="store_true", help="Desactiva offload a CPU RAM (solo recomendado en clips muy cortos < 8 s).")
     args = parser.parse_args()
 
     try:
@@ -128,40 +130,77 @@ def main():
         )
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        predictor = build_sam2_video_predictor(cfg, str(ckpt), device=device)
+        offload = not args.no_offload
+        guardia = GuardiaTermica(etiqueta="sam2")
 
-        amp_ctx = (
-            torch.autocast("cuda", dtype=torch.bfloat16)
-            if device == "cuda"
-            else torch.inference_mode()
-        )
-        with torch.inference_mode(), amp_ctx:
-            state = predictor.init_state(video_path=str(frames_dir))
-            _, _, out_mask_logits = predictor.add_new_points_or_box(
-                inference_state=state,
-                frame_idx=args.frame_ancla,
-                obj_id=1,
-                points=points,
-                labels=labels,
+        with TurnoGPU("sam2"):
+            predictor = build_sam2_video_predictor(cfg, str(ckpt), device=device)
+
+            amp_ctx = (
+                torch.autocast("cuda", dtype=torch.bfloat16)
+                if device == "cuda"
+                else torch.inference_mode()
             )
+            with torch.inference_mode(), amp_ctx:
+                try:
+                    state = predictor.init_state(
+                        video_path=str(frames_dir),
+                        offload_video_to_cpu=offload,
+                        offload_state_to_cpu=offload,
+                    )
+                except TypeError:
+                    state = predictor.init_state(video_path=str(frames_dir))
+                _, _, out_mask_logits = predictor.add_new_points_or_box(
+                    inference_state=state,
+                    frame_idx=args.frame_ancla,
+                    obj_id=1,
+                    points=points,
+                    labels=labels,
+                )
 
-            if args.preview_frame is not None:
-                mask = (out_mask_logits[0] > 0.0).cpu().numpy().squeeze()
-                frame_img = np.array(Image.open(frames_dir / f"{args.frame_ancla + 1:05d}.jpg").convert("RGB"))
-                overlay = frame_img.copy()
-                overlay[mask] = (overlay[mask] * 0.55 + np.array([255, 200, 70]) * 0.45).astype(np.uint8)
-                prev_path = out_dir / f"preview_frame_{args.frame_ancla:05d}.png"
-                Image.fromarray(overlay).save(prev_path)
-                print(f"[SAM 2.1] Preview guardado para validación visual: {prev_path}")
-                return
+                if args.preview_frame is not None:
+                    objetivo_idx = max(0, int(args.preview_frame))
+                    if objetivo_idx == int(args.frame_ancla):
+                        mask = (out_mask_logits[0] > 0.0).cpu().numpy().squeeze()
+                    else:
+                        mask = None
+                        reverse = objetivo_idx < int(args.frame_ancla)
+                        for f_idx, _, mask_logits in predictor.propagate_in_video(
+                            state,
+                            start_frame_idx=int(args.frame_ancla),
+                            max_frame_num_to_track=abs(objetivo_idx - int(args.frame_ancla)) + 1,
+                            reverse=reverse,
+                        ):
+                            if f_idx == objetivo_idx:
+                                mask = (mask_logits[0] > 0.0).cpu().numpy().squeeze()
+                                break
+                        if mask is None:
+                            mask = (out_mask_logits[0] > 0.0).cpu().numpy().squeeze()
+                            objetivo_idx = int(args.frame_ancla)
+                    frame_file = frames_dir / f"{objetivo_idx + 1:05d}.jpg"
+                    if not frame_file.is_file():
+                        frame_file = frames_dir / f"{args.frame_ancla + 1:05d}.jpg"
+                    frame_img = np.array(Image.open(frame_file).convert("RGB"))
+                    overlay = frame_img.copy()
+                    overlay[mask] = (overlay[mask] * 0.55 + np.array([255, 200, 70]) * 0.45).astype(np.uint8)
+                    prev_path = out_dir / f"preview_frame_{objetivo_idx:05d}.png"
+                    Image.fromarray(overlay).save(prev_path)
+                    print(f"[SAM 2.1] Preview guardado para validación visual (frame {objetivo_idx}): {prev_path}")
+                    del predictor, state
+                    liberar_vram()
+                    return
 
-            print("[SAM 2.1] Propagando máscara por todo el video en GPU...")
-            for frame_idx, _, mask_logits in predictor.propagate_in_video(state):
-                mask = ((mask_logits[0] > 0.0).cpu().numpy().squeeze().astype(np.uint8)) * 255
-                Image.fromarray(mask, mode="L").save(masks_dir / f"{frame_idx:05d}.png")
+                print(f"[SAM 2.1] Propagando máscara por todo el video en GPU (offload_cpu={offload})...")
+                for frame_idx, _, mask_logits in predictor.propagate_in_video(state):
+                    mask = ((mask_logits[0] > 0.0).cpu().numpy().squeeze().astype(np.uint8)) * 255
+                    Image.fromarray(mask, mode="L").save(masks_dir / f"{frame_idx:05d}.png")
+                    if frame_idx % 45 == 0:
+                        guardia.revisar()
+            del predictor, state
+            liberar_vram()
 
     luma_mp4 = out_dir / f"{video_path.stem}_mascara_luma.mp4"
-    print("[SAM 2.1] Codificando máscara luma en h264_nvenc...")
+    print("[SAM 2.1] Codificando máscara luma en h264_nvenc (seek-exacto)...")
     subprocess.run(
         [
             ffmpeg,
@@ -176,8 +215,14 @@ def main():
             "p4",
             "-cq",
             "16",
+            "-g",
+            "15",
+            "-bf",
+            "0",
             "-pix_fmt",
             "yuv420p",
+            "-movflags",
+            "+faststart",
             str(luma_mp4),
         ],
         check=True,

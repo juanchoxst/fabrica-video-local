@@ -68,6 +68,7 @@ DIRS_IGNORADAS = {
     "modelos_hf",
     "modelos",
     "modelos_sam2",
+    "modelos_rostro",
     "models",
     "portables",
     "sox",

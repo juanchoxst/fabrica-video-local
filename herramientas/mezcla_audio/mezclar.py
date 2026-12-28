@@ -320,11 +320,39 @@ def poner_sfx(mix, cues):
 
 
 # ----------------------------------------------------------------------------- comandos
+def _marcador_voz_procesada(ruta: Path) -> Path:
+    return ruta.with_name(ruta.name + ".voz_procesada.json")
+
+
+def _marcar_voz_procesada(ruta: Path) -> None:
+    try:
+        st = ruta.stat()
+        _marcador_voz_procesada(ruta).write_text(
+            json.dumps({"archivo": ruta.name, "size": st.st_size, "mtime_ns": st.st_mtime_ns}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def _es_voz_ya_procesada(ruta: Path) -> bool:
+    marc = _marcador_voz_procesada(ruta)
+    if not marc.is_file() or not ruta.is_file():
+        return False
+    try:
+        data = json.loads(marc.read_text(encoding="utf-8"))
+        st = ruta.stat()
+        return int(data.get("size", -1)) == st.st_size and abs(int(data.get("mtime_ns", 0)) - st.st_mtime_ns) < 1_000_000_000
+    except Exception:
+        return False
+
+
 def cmd_voz(a):
     v = cargar(a.entrada)
     v = limitar(cadena_voz()(v, SR), -2.0)
     v = limitar(a_lufs(v, -16.0), -1.5)
     guardar(a.salida, v)
+    _marcar_voz_procesada(Path(a.salida))
     print(f"Voz limpia -> {a.salida}  ({lufs(v):.1f} LUFS, pico {pico_db(v):.1f} dB)")
 
 
@@ -334,8 +362,17 @@ def cmd_mezcla(a):
         p["music_db"] = float(a.music_db)
     if a.duck_db is not None:
         p["duck_db"] = float(a.duck_db)
-    voz = limitar(cadena_voz()(cargar(a.voz), SR), -2.0)
-    voz = limitar(a_lufs(voz, -16.0), -1.5)
+    voz_path = Path(a.voz)
+    ya_procesada = bool(getattr(a, "voz_procesada", False)) or (
+        not bool(getattr(a, "forzar_cadena_voz", False)) and _es_voz_ya_procesada(voz_path)
+    )
+    voz_cruda = cargar(voz_path)
+    if ya_procesada:
+        print("  [Audio] Voz ya masterizada previamente: omitiendo doble EQ/compresión destructiva.")
+        voz = limitar(a_lufs(voz_cruda, -16.0), -1.5)
+    else:
+        voz = limitar(cadena_voz()(voz_cruda, SR), -2.0)
+        voz = limitar(a_lufs(voz, -16.0), -1.5)
     cola = float(a.cola)
     n = voz.shape[1] + int(cola * SR)
     voz = np.concatenate([voz, np.zeros((2, n - voz.shape[1]), np.float32)], axis=1)
@@ -398,6 +435,8 @@ def main():
     m.add_argument("--cola", default=1.5, help="segundos de música tras la voz")
     m.add_argument("--music-db", type=float, default=None, help="override LUFS de música respecto a la voz")
     m.add_argument("--duck-db", type=float, default=None, help="override dB de ducking durante la voz")
+    m.add_argument("--voz-procesada", action="store_true", help="La voz ya fue masterizada; evita aplicar doble EQ y doble compresión.")
+    m.add_argument("--forzar-cadena-voz", action="store_true", help="Aplica cadena_voz() incluso si la voz tiene marca de ya procesada.")
     m.set_defaults(f=cmd_mezcla)
     v = sub.add_parser("voz")
     v.add_argument("--entrada", required=True)

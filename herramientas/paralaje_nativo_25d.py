@@ -35,6 +35,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "herramientas") not in sys.path:
     sys.path.insert(0, str(ROOT / "herramientas"))
+from _entorno import find_ffmpeg
+from _gpu_guard import TurnoGPU
 
 PRESETS_CAMARA = (
     "push_in",
@@ -441,14 +443,15 @@ def renderizar_paralaje_pinhole(
             frame_bgr = ac.aplicar_optica_35mm(frame_bgr, seed=semilla, frame_idx=idx)
         return frame_bgr.tobytes()
 
-    with tempfile.TemporaryDirectory(dir=str(salida_mp4.parent), prefix=".par25d_") as td:
+    ffmpeg = find_ffmpeg()
+    with TurnoGPU("paralaje_25d"), tempfile.TemporaryDirectory(dir=str(salida_mp4.parent), prefix=".par25d_") as td:
         tmp_mp4 = Path(td) / "out.mp4"
         for encoder, enc_args in (
-            ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18", "-bf", "0", "-g", str(fps)]),
-            ("libx264", ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-bf", "0", "-g", str(fps)]),
+            ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18", "-bf", "0", "-g", "15"]),
+            ("libx264", ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-bf", "0", "-g", "15"]),
         ):
             cmd = [
-                "ffmpeg", "-y", "-loglevel", "error",
+                ffmpeg, "-y", "-loglevel", "error",
                 "-f", "rawvideo", "-pix_fmt", "bgr24",
                 "-s", f"{width}x{height}", "-r", str(fps), "-i", "pipe:0",
                 *enc_args, "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(tmp_mp4),

@@ -14,6 +14,7 @@
 //   node herramientas/mapa_pro.mjs --config ruta/mapa_spec.json
 //   node herramientas/mapa_pro.mjs --help
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -57,8 +58,12 @@ if (!configArg) {
   process.exit(1);
 }
 const KEEP_FRAMES = process.argv.includes("--keep-frames");
+const USE_GPU = process.argv.includes("--gpu") || false;
+const NO_TILE_CACHE = process.argv.includes("--no-cache");
 const configPath = resolve(process.cwd(), configArg);
 const spec = JSON.parse(readFileSync(configPath, "utf-8"));
+const TILE_CACHE_DIR = join(ROOT, ".cache", "map_tiles");
+if (!NO_TILE_CACHE) mkdirSync(TILE_CACHE_DIR, { recursive: true });
 
 function resolvePath(p) {
   if (!p) return null;
@@ -493,19 +498,44 @@ const ffmpegBin = resolveFfmpeg();
 const framesDir = join(OUT, `frames_${NAME}`);
 mkdirSync(framesDir, { recursive: true });
 
-const browser = await puppeteer.launch({
-  executablePath: chromeBin,
-  headless: true,
-  args: [
-    "--no-sandbox",
-    "--hide-scrollbars",
-    "--use-gl=angle",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-    "--enable-webgl",
-    `--window-size=${WIDTH},${HEIGHT}`,
-  ],
-});
+const wantGpu = USE_GPU || Boolean(spec.gpu);
+const gpuArgs = [
+  "--no-sandbox",
+  "--hide-scrollbars",
+  "--use-gl=angle",
+  process.platform === "win32" ? "--use-angle=d3d11" : "--use-angle=gl",
+  "--enable-gpu",
+  "--ignore-gpu-blocklist",
+  "--force_high_performance_gpu",
+  "--enable-webgl",
+  `--window-size=${WIDTH},${HEIGHT}`,
+];
+const cpuArgs = [
+  "--no-sandbox",
+  "--hide-scrollbars",
+  "--use-gl=angle",
+  "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader",
+  "--enable-webgl",
+  `--window-size=${WIDTH},${HEIGHT}`,
+];
+
+let browser;
+try {
+  browser = await puppeteer.launch({
+    executablePath: chromeBin,
+    headless: true,
+    args: wantGpu ? gpuArgs : cpuArgs,
+  });
+} catch (err) {
+  if (!wantGpu) throw err;
+  console.warn("[mapa_pro] WebGL GPU falló al iniciar; usando fallback SwiftShader CPU...");
+  browser = await puppeteer.launch({
+    executablePath: chromeBin,
+    headless: true,
+    args: cpuArgs,
+  });
+}
 
 const track = {
   nombre: NAME,
@@ -522,6 +552,49 @@ const track = {
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 });
+  let cacheHits = 0;
+  let cacheMisses = 0;
+  if (!NO_TILE_CACHE) {
+    await page.setRequestInterception(true);
+    page.on("request", async (req) => {
+      const url = req.url();
+      const esTile =
+        req.resourceType() === "image" &&
+        (url.includes("/tile/") || url.includes("basemaps.cartocdn.com") || url.includes("arcgisonline.com"));
+      if (!esTile) {
+        req.continue();
+        return;
+      }
+      const key = createHash("sha1").update(url).digest("hex");
+      const file = join(TILE_CACHE_DIR, `${key}.bin`);
+      if (existsSync(file)) {
+        cacheHits++;
+        const ct = url.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+        req.respond({ status: 200, contentType: ct, body: readFileSync(file) });
+        return;
+      }
+      cacheMisses++;
+      req.continue();
+    });
+    page.on("response", async (resp) => {
+      try {
+        const url = resp.url();
+        if (
+          resp.status() === 200 &&
+          (url.includes("/tile/") || url.includes("basemaps.cartocdn.com") || url.includes("arcgisonline.com"))
+        ) {
+          const key = createHash("sha1").update(url).digest("hex");
+          const file = join(TILE_CACHE_DIR, `${key}.bin`);
+          if (!existsSync(file)) {
+            const buf = await resp.buffer();
+            if (buf && buf.length > 256) writeFileSync(file, buf);
+          }
+        }
+      } catch {
+        /* ignore cache write error */
+      }
+    });
+  }
   await page.setContent(PAGE, { waitUntil: "load" });
   await page.evaluate(() => window.__ready);
   console.log(
@@ -558,7 +631,9 @@ try {
       "-pix_fmt",
       "yuv420p",
       "-g",
-      "1",
+      "15",
+      "-bf",
+      "0",
       "-crf",
       "16",
       "-movflags",
@@ -592,6 +667,9 @@ try {
     rmSync(framesDir, { recursive: true, force: true });
   }
   console.log(`[mapa_pro] OK -> ${mp4}`);
+  if (!NO_TILE_CACHE) {
+    console.log(`[mapa_pro] Caché de tiles: ${cacheHits} hits / ${cacheMisses} descargas nuevas`);
+  }
   console.log(`[mapa_pro] Track cuadro a cuadro -> ${trackPath}`);
   console.log(`[mapa_pro] Hoja QA (4 momentos del zoom) -> ${qaPath}`);
   if (timeouts.length) {

@@ -31,6 +31,7 @@ HERR = ROOT / "herramientas"
 if str(HERR) not in sys.path:
     sys.path.insert(0, str(HERR))
 
+from _entorno import probe_media
 from pipeline_incremental import calcular_estado_actual
 from revision_plan import cargar_plan
 
@@ -44,11 +45,23 @@ def _racional_30(segundos: float) -> str:
     return f"{frames}/30s"
 
 
+def _duracion_real_media(ruta: Path, fallback_s: float) -> float:
+    try:
+        info = probe_media(ruta)
+        dur = float(info.get("duration") or 0.0)
+        if dur > 0.05:
+            return dur
+    except Exception:
+        pass
+    return max(float(fallback_s), 1.0)
+
+
 def construir_fcpxml(
     nombre_proyecto: str,
     plan: dict[str, Any],
     hf_dir: Path,
     audio_path: Path | None = None,
+    overlays_v2: list[dict[str, Any]] | None = None,
 ) -> str:
     """Construye un XML FCPXML 1.9 limpio (30 fps) compatible con DaVinci Resolve 18–21."""
     width = int(plan.get("width", 1080))
@@ -56,8 +69,9 @@ def construir_fcpxml(
     dur_total = float(plan.get("duracion_total", 30.0))
 
     assets_xml: list[str] = []
-    video_clips_xml: list[str] = []
-    markers_xml: list[str] = []
+    # Cada elemento del spine guarda su rango [offset, end] en timeline y su start interno
+    spine_items: list[dict[str, Any]] = []
+    marcadores_pendientes: list[tuple[float, str]] = []
     asset_ids: dict[str, str] = {}
     next_id = 2  # r1 reservado para format
 
@@ -69,11 +83,12 @@ def construir_fcpxml(
         rid = f"r{next_id}"
         next_id += 1
         asset_ids[key] = rid
+        dur_real = _duracion_real_media(ruta, dur_s)
         attrs = [
             f'id="{rid}"',
             f'name="{html.escape(ruta.name, quote=True)}"',
             f'start="0/30s"',
-            f'duration="{_racional_30(max(dur_s, 1.0))}"',
+            f'duration="{_racional_30(max(dur_real, dur_s))}"',
             f'hasVideo="{"1" if tiene_video else "0"}"',
             f'hasAudio="{"1" if tiene_audio else "0"}"',
         ]
@@ -94,51 +109,112 @@ def construir_fcpxml(
         sid = str(sc.get("id") or f"S{idx:02d}")
         start = float(sc.get("start", 0.0))
         dur = float(sc.get("duration", 2.0))
+        trim_in = max(0.0, float(sc.get("trim_start", sc.get("offset_clip", 0.0)) or 0.0))
         src = sc.get("src")
         comp = sc.get("componente")
 
         ruta_vid = (hf_dir / src).resolve() if (src and not str(src).lower().endswith(".html")) else None
         if ruta_vid and ruta_vid.is_file():
             if start > cursor + 0.01:
-                video_clips_xml.append(
-                    f'                        <gap name="Hueco" offset="{_racional_30(cursor)}" duration="{_racional_30(start - cursor)}" start="0/30s"/>'
+                g_dur = start - cursor
+                spine_items.append(
+                    {
+                        "tag": "gap",
+                        "offset": cursor,
+                        "dur": g_dur,
+                        "clip_start": 0.0,
+                        "open_xml": (
+                            f'                        <gap name="Hueco" offset="{_racional_30(cursor)}" '
+                            f'duration="{_racional_30(g_dur)}" start="0/30s"'
+                        ),
+                        "children": [],
+                    }
                 )
-            rid = registrar_asset(ruta_vid, tiene_video=True, tiene_audio=False, dur_s=dur)
-            video_clips_xml.append(
-                f'                        <asset-clip name="{html.escape(sid, quote=True)}" ref="{rid}" '
-                f'offset="{_racional_30(start)}" duration="{_racional_30(dur)}" start="0/30s" format="r1"/>'
+            rid = registrar_asset(ruta_vid, tiene_video=True, tiene_audio=False, dur_s=trim_in + dur)
+            spine_items.append(
+                {
+                    "tag": "asset-clip",
+                    "offset": start,
+                    "dur": dur,
+                    "clip_start": trim_in,
+                    "open_xml": (
+                        f'                        <asset-clip name="{html.escape(sid, quote=True)}" ref="{rid}" '
+                        f'offset="{_racional_30(start)}" duration="{_racional_30(dur)}" start="{_racional_30(trim_in)}" format="r1"'
+                    ),
+                    "children": [],
+                }
             )
             cursor = max(cursor, start + dur)
         else:
             etq = f"{sid} ({comp or src or sc.get('motor', 'overlay')})"
-            markers_xml.append(
-                f'                        <marker start="{_racional_30(start)}" duration="1/30s" value="{html.escape(etq, quote=True)}"/>'
-            )
+            marcadores_pendientes.append((start, etq))
 
-    if cursor < dur_total - 0.01:
-        video_clips_xml.append(
-            f'                        <gap name="Cierre" offset="{_racional_30(cursor)}" duration="{_racional_30(dur_total - cursor)}" start="0/30s"/>'
+    if cursor < dur_total - 0.01 or not spine_items:
+        g_ini = cursor if spine_items else 0.0
+        g_dur = max(1.0 / 30.0, dur_total - g_ini)
+        spine_items.append(
+            {
+                "tag": "gap",
+                "offset": g_ini,
+                "dur": g_dur,
+                "clip_start": 0.0,
+                "open_xml": (
+                    f'                        <gap name="{"Cierre" if spine_items else "Base"}" '
+                    f'offset="{_racional_30(g_ini)}" duration="{_racional_30(g_dur)}" start="0/30s"'
+                ),
+                "children": [],
+            }
         )
 
-    audio_clip_xml = ""
+    def _ubicar_en_spine(t_timeline: float) -> dict[str, Any]:
+        for item in spine_items:
+            if item["offset"] - 0.005 <= t_timeline < (item["offset"] + item["dur"] + 0.005):
+                return item
+        return spine_items[-1] if t_timeline >= spine_items[-1]["offset"] else spine_items[0]
+
+    # Anclar cada marcador en el clip exacto del spine que contiene `t`, con tiempo local relativo
+    for t_m, etq in marcadores_pendientes:
+        padre = _ubicar_en_spine(t_m)
+        t_local = padre["clip_start"] + max(0.0, min(padre["dur"] - (1.0 / 30.0), t_m - padre["offset"]))
+        padre["children"].append(
+            f'                            <marker start="{_racional_30(t_local)}" duration="1/30s" value="{html.escape(etq, quote=True)}"/>'
+        )
+
+    # Anclar overlays V2 con canal alfa (si existen) en lane="1" sobre el clip correspondiente
+    for ov in overlays_v2 or []:
+        ov_path = Path(ov["ruta"])
+        if not ov_path.is_file():
+            continue
+        ov_start = float(ov.get("start", 0.0))
+        ov_dur = float(ov.get("duration") or _duracion_real_media(ov_path, 2.0))
+        ovid = registrar_asset(ov_path, tiene_video=True, tiene_audio=False, dur_s=ov_dur)
+        padre = _ubicar_en_spine(ov_start)
+        off_local = padre["clip_start"] + max(0.0, ov_start - padre["offset"])
+        padre["children"].append(
+            f'                            <asset-clip name="{html.escape(ov_path.stem, quote=True)}" lane="1" '
+            f'ref="{ovid}" offset="{_racional_30(off_local)}" duration="{_racional_30(ov_dur)}" start="0/30s" format="r1"/>'
+        )
+
+    # Anclar audio maestro en lane="-1" sobre el primer elemento del spine
     if audio_path and audio_path.is_file():
-        arid = registrar_asset(audio_path, tiene_video=False, tiene_audio=True, dur_s=dur_total)
-        audio_clip_xml = (
-            f'                        <asset-clip name="{html.escape(audio_path.name, quote=True)}" '
-            f'lane="-1" ref="{arid}" offset="0/30s" duration="{_racional_30(dur_total)}" start="0/30s"/>'
+        dur_a = _duracion_real_media(audio_path, dur_total)
+        arid = registrar_asset(audio_path, tiene_video=False, tiene_audio=True, dur_s=max(dur_a, dur_total))
+        primero = spine_items[0]
+        off_a = primero["clip_start"]
+        primero["children"].insert(
+            0,
+            f'                            <asset-clip name="{html.escape(audio_path.name, quote=True)}" '
+            f'lane="-1" ref="{arid}" offset="{_racional_30(off_a)}" duration="{_racional_30(min(dur_a, dur_total))}" start="0/30s"/>',
         )
 
-    # Los marcadores se anclan sobre el primer elemento del spine (o un gap raíz si no hay clips)
-    if not video_clips_xml:
-        video_clips_xml.append(
-            f'                        <gap name="Base" offset="0/30s" duration="{_racional_30(dur_total)}" start="0/30s"/>'
-        )
-    if markers_xml or audio_clip_xml:
-        extras = "\n".join([x for x in [audio_clip_xml, *markers_xml] if x])
-        primero = video_clips_xml[0]
-        if primero.endswith("/>"):
-            tag = primero.strip().split()[0][1:]
-            video_clips_xml[0] = primero[:-2] + ">\n" + extras + f"\n                        </{tag}>"
+    video_clips_xml: list[str] = []
+    for item in spine_items:
+        if item["children"]:
+            video_clips_xml.append(
+                item["open_xml"] + ">\n" + "\n".join(item["children"]) + f"\n                        </{item['tag']}>"
+            )
+        else:
+            video_clips_xml.append(item["open_xml"] + "/>")
 
     nombre_esc = html.escape(nombre_proyecto, quote=True)
     return f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -187,7 +263,17 @@ def exportar_paquete_davinci(proyecto_dir: Path, salida_dir: Path | None = None)
     out_dir = (salida_dir or (proyecto_dir / "davinci_pack")).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    fcpxml_txt = construir_fcpxml(proyecto_dir.name, plan, hf_dir, audio_path=audio_path)
+    # Detectar overlays con transparencia pre-renderizados para pista V2 (si existen)
+    overlays_v2: list[dict[str, Any]] = []
+    ov_dir = hf_dir / "overlays_davinci"
+    if ov_dir.is_dir():
+        for ov_f in sorted(ov_dir.iterdir()):
+            if ov_f.suffix.lower() in (".mov", ".webm", ".mp4"):
+                overlays_v2.append({"ruta": ov_f, "start": 0.0})
+
+    fcpxml_txt = construir_fcpxml(
+        proyecto_dir.name, plan, hf_dir, audio_path=audio_path, overlays_v2=overlays_v2
+    )
     fcpxml_path = out_dir / "montaje_davinci.fcpxml"
     fcpxml_path.write_text(fcpxml_txt, encoding="utf-8")
 

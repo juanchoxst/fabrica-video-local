@@ -11,7 +11,10 @@ Nivel Cine / Editorial (adiós caja negra CapCut por defecto):
 import argparse
 import html
 import json
+import re
 from pathlib import Path
+
+ROOT_ESTUDIO = Path(__file__).resolve().parents[3]
 
 CONECTORES_COLGADOS = {
     "a", "al", "con", "de", "del", "el", "en", "la", "las", "lo", "los",
@@ -187,24 +190,58 @@ def _css_estilo(estilo: str, font_size: str, color_base: str) -> tuple[str, str]
     return css, '    <div class="sub-scrim"></div>\n'
 
 
+def cargar_diccionario(ruta: str | Path | None = None) -> dict[str, str]:
+    cand = Path(ruta) if ruta else (ROOT_ESTUDIO / "recursos" / "diccionario_estudio.json")
+    if not cand.is_file():
+        return {}
+    data = json.loads(cand.read_text(encoding="utf-8-sig"))
+    if isinstance(data, dict) and isinstance(data.get("reemplazos"), dict):
+        data = data["reemplazos"]
+    return {str(k).strip().lower(): str(v).strip() for k, v in data.items() if str(k).strip()}
+
+
+def aplicar_diccionario(palabras: list[dict], dicc: dict[str, str]) -> list[dict]:
+    if not dicc:
+        return palabras
+    out: list[dict] = []
+    for p in palabras:
+        item = dict(p)
+        clave = "palabra" if "palabra" in item else "word"
+        raw = str(item.get(clave) or "")
+        m = re.match(r"^([^\wÁÉÍÓÚÜÑáéíóúüñ]*)([\wÁÉÍÓÚÜÑáéíóúüñ-]+)([^\wÁÉÍÓÚÜÑáéíóúüñ]*)$", raw.strip())
+        if m:
+            pref, nucleo, suf = m.groups()
+            rep = dicc.get(nucleo.lower())
+            if rep:
+                esp = " " if raw.startswith(" ") else ""
+                item[clave] = f"{esp}{pref}{rep}{suf}"
+        out.append(item)
+    return out
+
+
 def construir_html(
     grupos: list[list[dict]],
     formato: str = "9x16",
     color_activo: str = "#F3DC98",
     color_base: str = "#FFFFFF",
     estilo: str = "cine_editorial",
+    top_px: int | None = None,
+    palabras_clave: set[str] | None = None,
+    color_clave: str = "#FF7A59",
 ) -> tuple[str, int]:
     if estilo not in ESTILOS_SUBTITULOS:
         raise ValueError(f"Estilo de subtítulos inválido '{estilo}'. Válidos: {', '.join(ESTILOS_SUBTITULOS)}")
 
     width, height = (1080, 1920) if formato == "9x16" else (3840, 2160)
-    top_pos = "1288px" if formato == "9x16" else "1730px"
+    top_default = 1288 if formato == "9x16" else 1730
+    top_pos = f"{int(top_px if top_px is not None else top_default)}px"
     font_size = (
         ("62px" if estilo == "viral_limpio" else "56px")
         if formato == "9x16"
         else ("112px" if estilo == "viral_limpio" else "102px")
     )
     max_width = "900px" if formato == "9x16" else "2960px"
+    claves_norm = {c.strip().lower() for c in (palabras_clave or set()) if c.strip()}
 
     bloques_html: list[str] = []
     js_lines: list[str] = []
@@ -227,15 +264,20 @@ def construir_html(
         spans = []
         for wi, w in enumerate(g):
             wid = f"sub-w-{gi}-{wi}"
-            spans.append(f'<span id="{wid}" class="sub-w">{html.escape(w["t"])}</span>')
+            limpio_w = w["t"].lower().strip(".,;:?!¿¡\"'()")
+            es_clave = limpio_w in claves_norm
+            col_w = color_clave if es_clave else color_activo
+            esc_w = (escala_activa + 0.04) if es_clave else escala_activa
+            cls_extra = " sub-w-clave" if es_clave else ""
+            spans.append(f'<span id="{wid}" class="sub-w{cls_extra}">{html.escape(w["t"])}</span>')
             w_s = max(g_start, min(w["s"], hide_at - 0.005))
             if estilo == "clasico_caja":
                 js_lines.append(
-                    f'tl.set("#{wid}", {{ color: "{color_activo}", scale: 1.035 }}, {w_s:.3f});'
+                    f'tl.set("#{wid}", {{ color: "{col_w}", scale: {1.07 if es_clave else 1.035:.3f} }}, {w_s:.3f});'
                 )
             else:
                 js_lines.append(
-                    f'tl.to("#{wid}", {{ color: "{color_activo}", scale: {escala_activa:.3f}, y: -2, duration: 0.07, ease: "power2.out" }}, {w_s:.3f});'
+                    f'tl.to("#{wid}", {{ color: "{col_w}", scale: {esc_w:.3f}, y: -2, duration: 0.07, ease: "power2.out" }}, {w_s:.3f});'
                 )
             if wi + 1 < len(g):
                 next_w_s = max(w_s + 0.005, min(g[wi + 1]["s"], hide_at - 0.004))
@@ -315,15 +357,28 @@ def main() -> None:
     parser.add_argument("--max-palabras", type=int, default=4)
     parser.add_argument("--max-chars", type=int, default=24)
     parser.add_argument("--color-activo", default="#F3DC98")
+    parser.add_argument("--color-clave", default="#FF7A59", help="Color acento para --palabras-clave.")
+    parser.add_argument("--palabras-clave", default="", help="Lista separada por comas de palabras de impacto a resaltar.")
+    parser.add_argument("--top-px", type=int, default=None, help="Altura vertical personalizada en px (defecto 1288 en 9x16, 1730 en 16x9).")
+    parser.add_argument("--diccionario", default=None, help="JSON de reemplazos ortográficos (por defecto usa recursos/diccionario_estudio.json si existe).")
     args = parser.parse_args()
 
-    datos = json.loads(Path(args.palabras).read_text(encoding="utf-8"))
+    datos = json.loads(Path(args.palabras).read_text(encoding="utf-8-sig"))
     palabras = datos.get("palabras", datos) if isinstance(datos, dict) else datos
+    dicc = cargar_diccionario(args.diccionario)
+    palabras = aplicar_diccionario(palabras, dicc)
+    claves = {x.strip() for x in args.palabras_clave.split(",") if x.strip()}
     grupos = agrupar_palabras(palabras, max_palabras=args.max_palabras, max_chars=args.max_chars)
     out = Path(args.salida)
     out.parent.mkdir(parents=True, exist_ok=True)
     html_doc, n_solapes = construir_html(
-        grupos, formato=args.formato, color_activo=args.color_activo, estilo=args.estilo
+        grupos,
+        formato=args.formato,
+        color_activo=args.color_activo,
+        estilo=args.estilo,
+        top_px=args.top_px,
+        palabras_clave=claves,
+        color_clave=args.color_clave,
     )
     out.write_text(html_doc, encoding="utf-8")
     print(f"OK: {len(grupos)} grupos de subtítulos V3 ({args.estilo}) escritos en {out} | QA_SUBTITULOS: OK ({n_solapes} solapamientos)")

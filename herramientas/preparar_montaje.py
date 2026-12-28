@@ -8,6 +8,15 @@ if __package__:
 else:
     from registro import anotar, ejecutar
 
+try:
+    if __package__:
+        from ._entorno import find_ffprobe
+    else:
+        from _entorno import find_ffprobe
+except ImportError:
+    def find_ffprobe() -> str:
+        return "ffprobe"
+
 from marcas import obtener
 
 
@@ -22,7 +31,7 @@ def sondeo(f, tipo):
     data = json.loads(
         subprocess.check_output(
             [
-                "ffprobe",
+                find_ffprobe(),
                 "-v",
                 "error",
                 "-show_streams",

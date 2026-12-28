@@ -21,8 +21,10 @@ import sys
 from pathlib import Path
 
 if __package__:
+    from ._entorno import buscar_python_vision, find_ffmpeg, find_ffprobe
     from .registro import anotar, ejecutar
 else:
+    from _entorno import buscar_python_vision, find_ffmpeg, find_ffprobe
     from registro import anotar, ejecutar
 
 
@@ -85,10 +87,13 @@ def verificar_hf(hf_dir: Path) -> tuple[bool, list[str]]:
                     if not alt.exists():
                         errores.append(f"{fhtml.name}: recurso ausente -> {rel}")
 
-    for target, cid in re.findall(
-        r'data-composition-id="([^"]+)"\s+data-composition-src="([^"]+)"',
-        index_p.read_text(encoding="utf-8"),
-    ):
+    idx_txt = index_p.read_text(encoding="utf-8-sig")
+    for tag in re.findall(r"<div\b[^>]*data-composition-src=[^>]*>", idx_txt):
+        m_id = re.search(r'data-composition-id="([^"]+)"', tag)
+        m_src = re.search(r'data-composition-src="([^"]+)"', tag)
+        if not (m_id and m_src):
+            continue
+        target, cid = m_id.group(1), m_src.group(1)
         file = hf_dir / cid
         if file.is_file() and f'data-composition-id="{target}"' not in file.read_text(
             encoding="utf-8-sig"
@@ -143,9 +148,11 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
         return False, [f"No existe {mp4_path}"]
 
     size_mib = mp4_path.stat().st_size / (1024 * 1024)
+    ffprobe_bin = find_ffprobe()
+    ffmpeg_bin = find_ffmpeg()
     probe = subprocess.run(
         [
-            "ffprobe",
+            ffprobe_bin,
             "-v",
             "error",
             "-show_entries",
@@ -194,10 +201,10 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
             f"Sample rate audio inesperado: {a_stream.get('sample_rate')} Hz (esperado 48000)"
         )
 
-    # Análisis rápido en 1 pasada: negros > 1.25s + congelados > 4.0s + luminancia media YAVG + loudness ebur128
+    # Análisis rápido en 1 pasada: negros > 1.25s + congelados > 4.0s + luminancia media/P10 + loudness ebur128
     chk = subprocess.run(
         [
-            "ffmpeg",
+            ffmpeg_bin,
             "-hide_banner",
             "-i",
             str(mp4_path),
@@ -224,6 +231,10 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
     lufs = float(lufs_m[-1]) if lufs_m else None
     yavg_vals = [float(v) for v in re.findall(r"lavfi\.signalstats\.YAVG=([\d.]+)", stdout)]
     yavg_mean = round(sum(yavg_vals) / len(yavg_vals), 1) if yavg_vals else None
+    yavg_p10 = None
+    if yavg_vals:
+        ordenados = sorted(yavg_vals)
+        yavg_p10 = round(ordenados[max(0, int(len(ordenados) * 0.10) - 1)], 1)
 
     if lufs is None:
         errores.append("LUFS sin medición")
@@ -241,6 +252,7 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
         peso_mib=round(size_mib, 3),
         lufs=lufs,
         yavg=yavg_mean,
+        yavg_p10=yavg_p10,
         negros=len(blacks),
         congelados=len(freezes),
         errores_mp4=len(errores),
@@ -253,12 +265,16 @@ def verificar_mp4(mp4_path: Path, formato: str) -> tuple[bool, list[str]]:
     if v_stream:
         print(
             f"  [INFO] {v_stream.get('width')}x{v_stream.get('height')} | {v_stream.get('r_frame_rate')} fps | "
-            f"{v_stream.get('pix_fmt')} | {dur:.2f} s | {size_mib:.2f} MiB | YAVG: {yavg_mean if yavg_mean is not None else 'N/D'}/255 | Loudness: {lufs if lufs is not None else 'N/D'} LUFS"
+            f"{v_stream.get('pix_fmt')} | {dur:.2f} s | {size_mib:.2f} MiB | "
+            f"YAVG: {yavg_mean if yavg_mean is not None else 'N/D'} (P10: {yavg_p10 if yavg_p10 is not None else 'N/D'})/255 | "
+            f"Loudness: {lufs if lufs is not None else 'N/D'} LUFS"
         )
     if formato == "short" and size_mib > 150.0:
         print(f"  [AVISO] Peso alto para Short: {size_mib:.2f} MiB (recomendado <= 150 MiB; no bloquea la entrega)")
     if yavg_mean is not None and 45.0 <= yavg_mean < 65.0:
         print(f"  [AVISO] Luminancia baja para móvil: YAVG={yavg_mean}/255 (recomendado >= 65 en nocturnas, >= 95 general)")
+    if yavg_p10 is not None and yavg_p10 < 40.0 and (yavg_mean is None or yavg_mean >= 45.0):
+        print(f"  [AVISO] Tramo oscuro detectado (P10={yavg_p10}/255 < 40): revisar escenas más sombrías en móvil")
     if blacks:
         print(f"  [AVISO] Segmentos negros >1.25s detectados: {blacks}")
     if freezes:
@@ -338,6 +354,52 @@ def verificar_macro_1a1(imagen_path: Path) -> tuple[bool, list[str]]:
     return len(errores) == 0, errores
 
 
+def generar_guia_zonas_seguras(imagen_path: Path, salida_path: Path | None = None) -> tuple[bool, Path]:
+    """Superpone zonas de UI reales (Shorts/Reels/TikTok) sobre un fotograma 9:16 para STOP GATE #2."""
+    if not imagen_path.is_file():
+        raise FileNotFoundError(f"No existe la imagen: {imagen_path}")
+    out = salida_path or imagen_path.with_name(imagen_path.stem + "_zonas_seguras.jpg")
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        vpy = buscar_python_vision(WORKSPACE_DIR)
+        if vpy and Path(sys.executable).resolve() != vpy.resolve():
+            subprocess.run(
+                [str(vpy), str(Path(__file__).resolve()), "--zonas-seguras", str(imagen_path)],
+                check=True,
+            )
+            return out.is_file(), out
+        raise
+
+    img = Image.open(imagen_path).convert("RGBA")
+    w, h = img.size
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    if h > w:
+        # 9:16: cabecera superior, botones derechos (like/comentar/compartir) y pie de caption
+        top_ui = int(round(h * (180 / 1920)))
+        right_ui = int(round(w * (920 / 1080)))
+        bot_ui = int(round(h * (1520 / 1920)))
+        sub_y = int(round(h * (1288 / 1920)))
+        draw.rectangle([0, 0, w, top_ui], fill=(220, 45, 45, 68))
+        draw.rectangle([right_ui, int(h * 0.42), w, bot_ui], fill=(220, 45, 45, 72))
+        draw.rectangle([0, bot_ui, w, h], fill=(220, 45, 45, 84))
+        draw.rectangle([int(w * 0.06), top_ui, right_ui, bot_ui], outline=(70, 240, 140, 210), width=3)
+        draw.line([(0, sub_y), (w, sub_y)], fill=(250, 210, 60, 220), width=3)
+    else:
+        # 16:9: margen seguro 5 % + barra inferior YouTube
+        mx, my = int(w * 0.05), int(h * 0.05)
+        draw.rectangle([0, int(h * 0.88), w, h], fill=(220, 45, 45, 72))
+        draw.rectangle([mx, my, w - mx, int(h * 0.88)], outline=(70, 240, 140, 210), width=3)
+
+    comp = Image.alpha_composite(img, overlay).convert("RGB")
+    comp.save(out, quality=92)
+    print(f"=== QA ZONAS SEGURAS UI ({imagen_path.name}) ===")
+    print(f"  [INFO] Guía guardada en: {out}")
+    return True, out
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Control de calidad local y filtro de logs (0 tokens)."
@@ -356,6 +418,11 @@ def main():
         help="Genera hoja diagnóstica 2x2 con 3 recortes 1:1 de un fotograma hero.",
     )
     parser.add_argument(
+        "--zonas-seguras",
+        default=None,
+        help="Superpone malla de zonas seguras UI (Shorts/Reels/TikTok) sobre una captura PNG/JPG.",
+    )
+    parser.add_argument(
         "--filtrar-log", default=None, help="Filtra un log largo de Blender/FFmpeg."
     )
     args = parser.parse_args()
@@ -370,9 +437,12 @@ def main():
     if args.macro_qa:
         ok, _ = verificar_macro_1a1(Path(args.macro_qa).resolve())
         ok_all = ok_all and ok
+    if args.zonas_seguras:
+        ok, _ = generar_guia_zonas_seguras(Path(args.zonas_seguras).resolve())
+        ok_all = ok_all and ok
     if args.filtrar_log:
         filtrar_log(Path(args.filtrar_log).resolve())
-    if not any([args.hf, args.mp4, args.macro_qa, args.filtrar_log]):
+    if not any([args.hf, args.mp4, args.macro_qa, args.zonas_seguras, args.filtrar_log]):
         parser.print_help()
         sys.exit(1)
     sys.exit(0 if ok_all else 1)

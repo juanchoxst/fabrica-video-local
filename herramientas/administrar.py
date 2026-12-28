@@ -545,18 +545,20 @@ def _render(nombre, hf, formato, datos):
 
 
 def limpiar_pruebas(nombre, aplicar=False):
-    """Detecta o elimina restos temporales y pruebas descartadas dentro de un proyecto."""
+    """Detecta o elimina restos temporales y pruebas descartadas dentro de un proyecto (conserva fuentes blender/arte_2d)."""
     project = ROOT / "proyectos" / nombre
     if not project.is_dir():
         raise ValueError(f"Proyecto no encontrado: {nombre}")
     objetivos = []
-    for sub in ("__pycache__", "arte_2d", "blender"):
+    for sub in ("__pycache__",):
         p = project / sub
         if p.exists():
             objetivos.append(p)
     for f in project.glob("probe_*.py"):
         objetivos.append(f)
     for f in project.glob("*_preview.*"):
+        objetivos.append(f)
+    for f in project.rglob("*.blend1"):
         objetivos.append(f)
     snaps = project / "snapshots"
     if snaps.is_dir():

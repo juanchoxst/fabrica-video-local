@@ -27,6 +27,11 @@ MODEL_DIR = HERE / "modelos"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 os.environ["AUDIO_SEPARATOR_MODEL_DIR"] = str(MODEL_DIR)
 
+if str(HERE.parent) not in sys.path:
+    sys.path.insert(0, str(HERE.parent))
+from _entorno import find_ffmpeg
+from _gpu_guard import GuardiaTermica, TurnoGPU, liberar_vram
+
 # Auto-delegación transparente al entorno GPU CUDA unificado (herramientas/qwen-tts/.venv)
 UNIFIED_PY = HERE.parent / "qwen-tts" / ".venv" / "Scripts" / "python.exe"
 try:
@@ -81,17 +86,23 @@ def main():
     dst = Path(args.salida).resolve()
     dst.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix="uvr_", dir=str(dst.parent)) as tmp:
+    ffmpeg = find_ffmpeg()
+    guardia = GuardiaTermica(etiqueta="uvr_voz")
+    with TurnoGPU("uvr_voz"), tempfile.TemporaryDirectory(prefix="uvr_", dir=str(dst.parent)) as tmp:
         tmp_dir = Path(tmp)
         # Asegurar WAV 48kHz estéreo limpio de entrada (acepta MP4 directo también)
         in_wav = tmp_dir / "entrada_48k.wav"
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", str(in_wav)],
+            [ffmpeg, "-y", "-loglevel", "error", "-i", str(src), "-vn", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", str(in_wav)],
             check=True,
         )
 
+        guardia.revisar(forzar=True)
         if args.modo == "predica":
+            (tmp_dir / "p1").mkdir(exist_ok=True)
             step1 = run_pass(in_wav, *MODELOS["dereverb"], tmp_dir / "p1")
+            liberar_vram()
+            guardia.revisar(forzar=True)
             (tmp_dir / "p2").mkdir(exist_ok=True)
             final_stem = run_pass(step1, *MODELOS["denoise"], tmp_dir / "p2")
         else:
@@ -99,6 +110,7 @@ def main():
             final_stem = run_pass(in_wav, *MODELOS[args.modo], tmp_dir / "p1")
 
         shutil.copy2(final_stem, dst)
+        liberar_vram()
     print(f"[OK] Audio limpio guardado en: {dst}")
 
 

@@ -31,16 +31,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 MODEL_PATH = HERE / "rvm_mobilenetv3_fp16.torchscript"
 UNIFIED_PY = ROOT / "herramientas" / "qwen-tts" / ".venv" / "Scripts" / "python.exe"
+if str(HERE.parent) not in sys.path:
+    sys.path.insert(0, str(HERE.parent))
+from _entorno import find_ffmpeg, probe_media
+from _gpu_guard import GuardiaTermica, TurnoGPU, liberar_vram
 
 EFECTOS_VALIDOS = ("backdrop_word", "spotlight", "lean_in", "pause_point")
 
 
 def _buscar_ffmpeg() -> str:
-    cands = glob.glob(
-        os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg*\**\ffmpeg.exe"),
-        recursive=True,
-    )
-    return cands[0] if cands else "ffmpeg"
+    return find_ffmpeg()
 
 
 def _hex_a_rgb(hex_color: str, default: tuple[int, int, int] = (250, 204, 21)) -> tuple[int, int, int]:
@@ -89,6 +89,8 @@ def validar_efectos(efectos: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "color": str(raw.get("color") or "#FACC15").strip(),
             "oscuridad": max(0.0, min(0.92, float(raw.get("oscuridad", 0.72)))),
             "zoom": max(1.02, min(1.38, float(raw.get("zoom", 1.16)))),
+            "cx_rel": max(0.15, min(0.85, float(raw.get("cx_rel", 0.50)))),
+            "cy_rel": max(0.15, min(0.75, float(raw.get("cy_rel", 0.36)))),
             "y_rel": max(0.10, min(0.65, float(raw.get("y_rel", 0.24)))),
             "flecha_x": max(0.10, min(0.90, float(raw.get("flecha_x", 0.54)))),
             "flecha_y": max(0.15, min(0.85, float(raw.get("flecha_y", 0.46)))),
@@ -211,28 +213,8 @@ def _asegurar_torch_en_cli() -> None:
 
 
 def _probe_video(ruta: Path) -> tuple[int, int, float]:
-    res = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=width,height,r_frame_rate",
-            "-of",
-            "json",
-            str(ruta),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    st = json.loads(res.stdout)["streams"][0]
-    w, h = int(st["width"]), int(st["height"])
-    rate = str(st.get("r_frame_rate") or "30/1")
-    fps = float(rate.split("/")[0]) / max(1.0, float(rate.split("/")[1])) if "/" in rate else float(rate)
-    return w, h, fps
+    info = probe_media(ruta)
+    return int(info["width"]), int(info["height"]), float(info["fps"] or 30.0)
 
 
 def aplicar_efectos_video_gpu(
@@ -262,12 +244,17 @@ def aplicar_efectos_video_gpu(
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model = torch.jit.load(str(MODEL_PATH), map_location=device).eval() if (usa_rvm and MODEL_PATH.is_file()) else None
     rec = [None, None, None, None]
+    last_rvm_t: list[float] = [-99.0]
 
     @torch.no_grad()
-    def _alpha_rvm(frame_rgb_u8):
+    def _alpha_rvm(frame_rgb_u8, t_now: float):
         nonlocal rec
         if model is None:
             return np.zeros((h, w, 1), dtype=np.float32)
+        # Si hubo salto temporal > 0.15 s sin correr RVM, reiniciar memoria recurrente para evitar fantasmas
+        if (t_now - last_rvm_t[0]) > 0.15:
+            rec = [None, None, None, None]
+        last_rvm_t[0] = t_now
         src = torch.from_numpy(frame_rgb_u8).to(device=device, dtype=torch.float16 if device.type == "cuda" else torch.float32)
         src = src.permute(2, 0, 1).unsqueeze(0) / 255.0
         _, pha, *rec = model(src, *rec, downsample_ratio=min(0.45, 512.0 / max(h, w)))
@@ -288,14 +275,14 @@ def aplicar_efectos_video_gpu(
         if pause_hit is not None:
             pidx, pfx, penv = pause_hit
             if pidx not in freeze_cache:
-                freeze_cache[pidx] = (frame_u8.copy(), _alpha_rvm(frame_u8))
+                freeze_cache[pidx] = (frame_u8.copy(), _alpha_rvm(frame_u8, t))
             base_f, alpha = freeze_cache[pidx]
             bg = (base_f.astype(np.float32) * (1.0 - 0.55 * penv)).astype(np.uint8)
             comp = np.clip(base_f.astype(np.float32) * alpha + bg.astype(np.float32) * (1.0 - alpha), 0, 255).astype(np.uint8)
             return _dibujar_pause_point(comp, pfx["texto"], pfx["color"], pfx["flecha_x"], pfx["flecha_y"], penv)
 
         if necesita_matte:
-            alpha = _alpha_rvm(out)
+            alpha = _alpha_rvm(out, t)
             bg = out.astype(np.float32)
             for _, fx, env in activos:
                 if fx["tipo"] == "spotlight":
@@ -307,11 +294,16 @@ def aplicar_efectos_video_gpu(
             out = np.clip(out.astype(np.float32) * alpha + bg_u8.astype(np.float32) * (1.0 - alpha), 0, 255).astype(np.uint8)
 
         zoom_total = 1.0
+        zoom_cx, zoom_cy = 0.50, 0.36
         for _, fx, env in activos:
             if fx["tipo"] == "lean_in":
-                zoom_total = max(zoom_total, 1.0 + (fx["zoom"] - 1.0) * env)
+                cand_z = 1.0 + (fx["zoom"] - 1.0) * env
+                if cand_z > zoom_total:
+                    zoom_total = cand_z
+                    zoom_cx = fx.get("cx_rel", 0.50)
+                    zoom_cy = fx.get("cy_rel", 0.36)
         if zoom_total > 1.001:
-            out = _aplicar_zoom(out, zoom_total)
+            out = _aplicar_zoom(out, zoom_total, cx_rel=zoom_cx, cy_rel=zoom_cy)
         return out
 
     salida.parent.mkdir(parents=True, exist_ok=True)
@@ -335,6 +327,12 @@ def aplicar_efectos_video_gpu(
         print(f"[AROLL FX PREVIEW OK] {salida}")
         return salida
 
+    # Si hay pause_point, atenuar brevemente el audio en la ventana congelada si no se pidió mantenerlo vivo
+    audio_filters = []
+    for fx in lista:
+        if fx["tipo"] == "pause_point" and not fx.get("mantener_audio", False):
+            audio_filters.append(f"volume=enable='between(t,{fx['inicio']:.3f},{fx['fin']:.3f})':volume=0.12")
+
     cmd_dec = [
         ffmpeg, "-i", str(entrada),
         "-vf", f"scale={w}:{h},fps={fps_out}",
@@ -346,26 +344,39 @@ def aplicar_efectos_video_gpu(
         "-s", f"{w}x{h}", "-pix_fmt", "rgb24", "-r", f"{fps_out}", "-i", "-",
         "-i", str(entrada),
         "-map", "0:v:0", "-map", "1:a:0?",
-        "-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18", "-bf", "0", "-pix_fmt", "yuv420p",
-        "-c:a", "copy", "-movflags", "+faststart",
-        str(salida),
+        "-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18", "-g", "15", "-bf", "0", "-pix_fmt", "yuv420p",
     ]
-    p_dec = subprocess.Popen(cmd_dec, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    p_enc = subprocess.Popen(cmd_enc, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    assert p_dec.stdout is not None and p_enc.stdin is not None
-    idx = 0
-    while True:
-        chunk = p_dec.stdout.read(frame_bytes)
-        if len(chunk) < frame_bytes:
-            break
-        arr = np.frombuffer(chunk, dtype=np.uint8).reshape(h, w, 3).copy()
-        out_f = _procesar_frame(arr, idx / fps_out)
-        p_enc.stdin.write(out_f.tobytes())
-        idx += 1
-    p_dec.stdout.close()
-    p_enc.stdin.close()
-    p_dec.wait()
-    if p_enc.wait() != 0:
+    if audio_filters:
+        cmd_enc.extend(["-af", ",".join(audio_filters), "-c:a", "aac", "-ar", "48000", "-b:a", "192k"])
+    else:
+        cmd_enc.extend(["-c:a", "copy"])
+    cmd_enc.extend(["-movflags", "+faststart", str(salida)])
+
+    guardia = GuardiaTermica(etiqueta="efectos_aroll")
+    with TurnoGPU("efectos_aroll"):
+        p_dec = subprocess.Popen(cmd_dec, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        p_enc = subprocess.Popen(cmd_enc, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        assert p_dec.stdout is not None and p_enc.stdin is not None
+        idx = 0
+        try:
+            while True:
+                chunk = p_dec.stdout.read(frame_bytes)
+                if len(chunk) < frame_bytes:
+                    break
+                arr = np.frombuffer(chunk, dtype=np.uint8).reshape(h, w, 3).copy()
+                out_f = _procesar_frame(arr, idx / fps_out)
+                p_enc.stdin.write(out_f.tobytes())
+                idx += 1
+                if idx % 60 == 0:
+                    guardia.revisar()
+        finally:
+            p_dec.stdout.close()
+            p_enc.stdin.close()
+            p_dec.wait()
+            rc_enc = p_enc.wait()
+            del model
+            liberar_vram()
+    if rc_enc != 0:
         raise RuntimeError("Error codificando vídeo con efectos A-roll GPU.")
     print(f"[AROLL FX GPU OK] {salida} ({idx} frames @ {fps_out:.0f} fps)")
     return salida

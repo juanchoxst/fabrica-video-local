@@ -20,11 +20,11 @@ Consulta el mapa completo de módulos en [`herramientas/INDICE_ARQUITECTURA.md`]
 | **Agentes IA (10 Skills)** | `.agents/skills/*` + `GEMINI.md` | Guiones de alta retención, 2 STOP GATES, anti-slop, dirección de arte y flujos paso a paso |
 | **Motion 3D (Three.js)** | `.agents/skills/motion-3d/` | Render MP4 3D en código con 10 estilos de plató, bokeh, bloom, `ctx.personaje` y guardia térmica |
 | **Audio & Voz (`-14 LUFS`)** | `audio_humano_pro.py`, `whisper/`, `limpieza_voz/`, `mezcla_audio/`, `qwen-tts/` | Limpieza UVR, recorte de silencios, Whisper palabra a palabra, ducking y mastering profesional |
-| **Cámara Real & Prédicas** | `mejora-aroll/` (`limpiar_tomas_aroll.py`, `mejorar_aroll_gpu.py`, `separar_objeto_sam2.py`) | Limpieza de retakes, bokeh óptico RVM FP16, efectos detrás del sujeto y recorte 16:9 → 9:16 |
+| **Cámara Real & Prédicas** | `reencuadre_inteligente.py`, `lote_clips.py`, `mejora-aroll/` (`limpiar_tomas_aroll.py`, `mejorar_aroll_gpu.py`, `separar_objeto_sam2.py`) | Seguidor de rostros 16:9→9:16 (YuNet CPU + FFmpeg NVENC), lote de clips, limpieza de retakes con jump-cut zoom, bokeh RVM y SAM 2.1 |
 | **Mapas & Vídeo Real** | `buscar_silueta_mapa.py`, `mapa_pro.mjs`, `buscar_video_real.py`, `buscar_evidencia.py` | Polígonos GeoJSON neón con pines geo-anclados, clips CC0/Pexels y museos CC0 |
 | **Composición & Montaje** | `hyperframes/`, `visual_engine/`, `exportar_davinci.py` | Subtítulos V3 sin caja (`cine_editorial`), 4 Look Packs, render GPU y FCPXML 1.9 para DaVinci |
 | **3D PBR & Datos** | `blender_*.py`, `sculta_prop.py`, `manim/grafica_pro.py`, `profundidad_3d.py` | Props hero PBR con lookdev y Motion Blur, gráficas Manim y puentes 2.5D GPU |
-| **QA, Panel y Seguridad** | `Estudio.cmd`, `gestor.py`, `qa_local.py`, `auditar_repo.py`, `candado_nucleo.py` | Panel visual local, QA 0 tokens, auditoría pre-commit y candado Solo Lectura + SHA-256 |
+| **QA, Térmica y Seguridad** | `Estudio.cmd`, `gestor.py`, `_gpu_guard.py`, `qa_local.py`, `auditar_repo.py`, `candado_nucleo.py` | Panel visual local, cola/guardia térmica GPU, zonas seguras UI, QA 0 tokens, auditoría pre-commit y candado Solo Lectura + SHA-256 |
 
 ---
 
@@ -61,7 +61,7 @@ winget install -e --id yt-dlp.yt-dlp
 git clone https://github.com/juanchoxst/fabrica-video-local.git
 cd fabrica-video-local
 
-# Activar hook de seguridad (auditoría de privacidad + 65 tests antes de cada commit)
+# Activar hook de seguridad (auditoría de privacidad + 77 tests antes de cada commit)
 git config core.hooksPath .githooks
 
 # Instalar entorno base (HyperFrames, GSAP + plugins, Three.js, 16 fuentes OFL, OpenCV, Playwright)

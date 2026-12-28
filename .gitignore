@@ -87,6 +87,7 @@
 !/herramientas/
 !/herramientas/INDICE_ARQUITECTURA.md
 !/herramientas/_entorno.py
+!/herramientas/_gpu_guard.py
 !/herramientas/acabado_cine.py
 !/herramientas/administrar.py
 !/herramientas/audio_humano_pro.py
@@ -104,6 +105,7 @@
 !/herramientas/gestor_ui.html
 !/herramientas/ingerir_youtube.py
 !/herramientas/instalar.py
+!/herramientas/lote_clips.py
 !/herramientas/mapa_pro.mjs
 !/herramientas/marcas.ejemplo.json
 !/herramientas/marcas.py
@@ -115,6 +117,7 @@
 !/herramientas/profundidad_3d.py
 !/herramientas/qa_local.py
 !/herramientas/qa_referencia.py
+!/herramientas/reencuadre_inteligente.py
 !/herramientas/registro.py
 !/herramientas/revision_plan.py
 !/herramientas/sculta_prop.py
@@ -124,6 +127,7 @@
 # Pruebas automatizadas
 !/herramientas/test_estudio.py
 !/herramientas/test_mejoras.py
+!/herramientas/test_reencuadre_y_fixes.py
 !/herramientas/test_registro.py
 !/herramientas/test_seguridad_y_subtitulos.py
 !/herramientas/test_separacion.py

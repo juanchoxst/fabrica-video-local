@@ -42,6 +42,7 @@ PREFIJOS_PROHIBIDOS = (
     "herramientas/vision_env/",
     "herramientas/upscaler/models/",
     "herramientas/mejora-aroll/modelos_sam2/",
+    "herramientas/mejora-aroll/modelos_rostro/",
     "herramientas/limpieza_voz/modelos/",
     "herramientas/sox/",
     "herramientas/ace-step/",

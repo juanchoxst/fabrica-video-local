@@ -33,6 +33,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "herramientas") not in sys.path:
     sys.path.insert(0, str(ROOT / "herramientas"))
+from _entorno import find_ffmpeg, find_ffprobe
+from _gpu_guard import TurnoGPU
 from _entorno import asegurar_cv2_en_cli, buscar_python_vision as _buscar_python_vision
 
 
@@ -189,7 +191,7 @@ def procesar_imagen_35mm(entrada: Path, salida: Path, **kwargs: Any) -> Path:
 def _probe_video(ruta: Path) -> tuple[int, int, float, bool]:
     res = subprocess.run(
         [
-            "ffprobe",
+            find_ffprobe(),
             "-v",
             "error",
             "-show_entries",
@@ -229,14 +231,15 @@ def procesar_video_35mm(entrada_mp4: Path, salida_mp4: Path, **kwargs: Any) -> P
     w, h, fps, has_audio = _probe_video(entrada_mp4)
     salida_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(dir=str(salida_mp4.parent), prefix=".opt35_") as td:
+    ffmpeg = find_ffmpeg()
+    with TurnoGPU("acabado_cine"), tempfile.TemporaryDirectory(dir=str(salida_mp4.parent), prefix=".opt35_") as td:
         tmp_out = Path(td) / "out.mp4"
         for encoder, enc_args in (
-            ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "19", "-bf", "0", "-g", str(max(1, int(round(fps))))]),
-            ("libx264", ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-bf", "0", "-g", str(max(1, int(round(fps))))]),
+            ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "19", "-bf", "0", "-g", "15"]),
+            ("libx264", ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-bf", "0", "-g", "15"]),
         ):
             cmd = [
-                "ffmpeg",
+                ffmpeg,
                 "-y",
                 "-loglevel",
                 "error",

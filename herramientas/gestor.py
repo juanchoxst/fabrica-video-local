@@ -223,13 +223,22 @@ def estado_estudio() -> dict[str, Any]:
 
     sculta_exe = BASE / "portables" / "sculta" / "sculta.exe"
     gsap_plugs = BASE / "hyperframes" / "kit_estudio" / "vendor" / "gsap_plugins"
+    try:
+        from _entorno import find_ffmpeg
+
+        tiene_ffmpeg = bool(find_ffmpeg())
+    except Exception:
+        tiene_ffmpeg = bool(shutil.which("ffmpeg"))
 
     herramientas_ok = {
-        "ffmpeg": bool(shutil.which("ffmpeg")),
+        "ffmpeg": tiene_ffmpeg,
         "blender": tiene_blender,
         "hyperframes": HYPERFRAMES_CMD.exists(),
         "gsap_plugins": gsap_plugs.is_dir() and len(list(gsap_plugs.glob("*.min.js"))) >= 5,
         "sculta": sculta_exe.is_file() or bool(shutil.which("sculta")),
+        "reencuadre_inteligente": (BASE / "reencuadre_inteligente.py").is_file(),
+        "lote_clips": (BASE / "lote_clips.py").is_file(),
+        "gpu_guard": (BASE / "_gpu_guard.py").is_file(),
         "buscar_video_real": (BASE / "buscar_video_real.py").is_file(),
         "exportar_davinci": (BASE / "exportar_davinci.py").is_file(),
         "audio_humano_pro": (BASE / "audio_humano_pro.py").is_file(),

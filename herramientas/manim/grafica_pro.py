@@ -1,4 +1,4 @@
-"""Plantilla reutilizable de Manim CE conectada a los 5 Look Packs oficiales del estudio.
+"""Plantilla reutilizable de Manim CE conectada a los 4 Look Packs oficiales del estudio.
 
 Genera gráficas de datos limpias (barras animadas o curva comparativa) en 1080x1920 (9x16)
 o 1920x1080 (16x9) a 30 fps listas para integrar como <video> en HyperFrames (Estilo #4).
@@ -158,7 +158,7 @@ def renderizar_grafica(datos_path: Path, salida_mp4: Path, *, formato: str = "9x
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Generador de gráficas Manim CE conectado a los 5 Look Packs.")
+    ap = argparse.ArgumentParser(description="Generador de gráficas Manim CE conectado a los 4 Look Packs.")
     ap.add_argument("--datos", required=True, type=Path, help="JSON de datos.")
     ap.add_argument("--salida", required=True, type=Path, help="MP4 destino (30 fps).")
     ap.add_argument("--formato", choices=("9x16", "16x9"), default="9x16")

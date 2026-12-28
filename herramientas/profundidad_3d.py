@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "herramientas") not in sys.path:
     sys.path.insert(0, str(ROOT / "herramientas"))
 from _entorno import buscar_python_cuda, find_ffmpeg
+from _gpu_guard import GuardiaTermica, TurnoGPU, liberar_vram
 
 MODEL_ID_DEFAULT = "depth-anything/Depth-Anything-V2-Small-hf"
 MODELS_DIR = ROOT / "herramientas" / "profundidad" / "modelos_hf"
@@ -210,6 +211,8 @@ def estimar_profundidad_gpu(
     depth_norm = torch.clamp((depth_s - p2) / torch.clamp(p98 - p2, min=1e-5), 0.0, 1.0)
 
     depth_np = depth_norm.detach().cpu().numpy().astype(np.float32)
+    del model, proc, inputs, pred, depth, d4, depth_s, flat, depth_norm
+    liberar_vram()
     if guardar_mapa is not None:
         guardar_mapa.parent.mkdir(parents=True, exist_ok=True)
         # Guardar mapa de profundidad en mapa de color legible para QA
@@ -348,142 +351,147 @@ def renderizar_profundidad_3d(
         ]
         return subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    proc = _abrir_ffmpeg(["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "18", "-b:v", "0"])
+    guardia = GuardiaTermica(etiqueta="profundidad_3d")
     qa_indices = {0, n_frames // 2, max(0, n_frames - 1)}
     qa_frames: list[np.ndarray] = []
 
     gen_grain = torch.Generator(device=device)
 
-    try:
-        with torch.inference_mode():
-            for fi in range(n_frames):
-                u = fi / float(max(1, n_frames - 1))
-                cam = calcular_camara_frame(u, preset=preset, intensidad=intensidad)
+    with TurnoGPU("profundidad_3d"):
+        proc = _abrir_ffmpeg(["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "18", "-b:v", "0", "-g", "15", "-bf", "0"])
+        try:
+            with torch.inference_mode():
+                for fi in range(n_frames):
+                    if fi > 0 and fi % 45 == 0:
+                        guardia.revisar()
+                    u = fi / float(max(1, n_frames - 1))
+                    cam = calcular_camara_frame(u, preset=preset, intensidad=intensidad)
 
-                # 1. Iterative Depth-Guided Backward Ray-Marching con amortiguación anti-ghosting
-                z_pivot = 0.45
-                inv_z = 1.0 / cam["zoom"]
-                g = base_grid * inv_z
-                shift_x = cam["tx"] * 2.0
-                shift_y = cam["ty"] * 2.0
-                px = cam["parallax"] * 2.0
+                    # 1. Iterative Depth-Guided Backward Ray-Marching con amortiguación anti-ghosting
+                    z_pivot = 0.45
+                    inv_z = 1.0 / cam["zoom"]
+                    g = base_grid * inv_z
+                    shift_x = cam["tx"] * 2.0
+                    shift_y = cam["ty"] * 2.0
+                    px = cam["parallax"] * 2.0
 
-                u_grid = g.clone()
-                for _ in range(3):
-                    d_samp = F.grid_sample(dep_warp_t, u_grid, mode="bilinear", padding_mode="border", align_corners=True)
-                    d_rel = (d_samp[0, 0] - z_pivot)
-                    off_x = shift_x * (0.45 + 0.95 * d_samp[0, 0]) - px * d_rel * gx * 0.42
-                    off_y = shift_y * (0.45 + 0.95 * d_samp[0, 0]) - px * d_rel * gy * 0.32
-                    target_grid = torch.stack((g[..., 0] - off_x, g[..., 1] - off_y), dim=-1)
-                    u_grid = 0.55 * target_grid + 0.45 * u_grid
+                    u_grid = g.clone()
+                    for _ in range(3):
+                        d_samp = F.grid_sample(dep_warp_t, u_grid, mode="bilinear", padding_mode="border", align_corners=True)
+                        d_rel = (d_samp[0, 0] - z_pivot)
+                        off_x = shift_x * (0.45 + 0.95 * d_samp[0, 0]) - px * d_rel * gx * 0.42
+                        off_y = shift_y * (0.45 + 0.95 * d_samp[0, 0]) - px * d_rel * gy * 0.32
+                        target_grid = torch.stack((g[..., 0] - off_x, g[..., 1] - off_y), dim=-1)
+                        u_grid = 0.55 * target_grid + 0.45 * u_grid
 
-                frame = F.grid_sample(img_t, u_grid, mode="bicubic", padding_mode="border", align_corners=True).clamp(0.0, 1.0)
-                depth_w = F.grid_sample(dep_t, u_grid, mode="bilinear", padding_mode="border", align_corners=True).clamp(0.0, 1.0)
+                    frame = F.grid_sample(img_t, u_grid, mode="bicubic", padding_mode="border", align_corners=True).clamp(0.0, 1.0)
+                    depth_w = F.grid_sample(dep_t, u_grid, mode="bilinear", padding_mode="border", align_corners=True).clamp(0.0, 1.0)
 
-                # 2. Profundidad de campo óptica real (Rack Focus guiado por mapa Z)
-                if dof_fuerza > 0.01:
-                    fz = cam["focus_z"] if con_rack_focus else 0.58
-                    coc = torch.clamp((torch.abs(depth_w - fz) - 0.14) / 0.52, 0.0, 1.0) * float(dof_fuerza)
-                    blur_s = _blur_separable_gpu(frame, k_dof_s)
-                    half = F.interpolate(frame, scale_factor=0.5, mode="bilinear", align_corners=False)
-                    blur_l = F.interpolate(_blur_separable_gpu(half, k_dof_l), size=(height, width), mode="bilinear", align_corners=False)
-                    w1 = torch.clamp(coc * 2.0, 0.0, 1.0)
-                    w2 = torch.clamp((coc - 0.5) * 2.0, 0.0, 1.0)
-                    frame = frame * (1.0 - w1) + blur_s * (w1 * (1.0 - w2)) + blur_l * w2
+                    # 2. Profundidad de campo óptica real (Rack Focus guiado por mapa Z)
+                    if dof_fuerza > 0.01:
+                        fz = cam["focus_z"] if con_rack_focus else 0.58
+                        coc = torch.clamp((torch.abs(depth_w - fz) - 0.14) / 0.52, 0.0, 1.0) * float(dof_fuerza)
+                        blur_s = _blur_separable_gpu(frame, k_dof_s)
+                        half = F.interpolate(frame, scale_factor=0.5, mode="bilinear", align_corners=False)
+                        blur_l = F.interpolate(_blur_separable_gpu(half, k_dof_l), size=(height, width), mode="bilinear", align_corners=False)
+                        w1 = torch.clamp(coc * 2.0, 0.0, 1.0)
+                        w2 = torch.clamp((coc - 0.5) * 2.0, 0.0, 1.0)
+                        frame = frame * (1.0 - w1) + blur_s * (w1 * (1.0 - w2)) + blur_l * w2
 
-                # 3. Atmósfera viva (humo volumétrico detrás del primer plano + parpadeo de luz)
-                if atmosfera != "ninguna" and fog_map is not None:
-                    sx = int(round(u * width * 0.18))
-                    sy = int(round(-u * height * 0.06))
-                    fog_shift = torch.roll(fog_map, shifts=(sy // 2, sx // 2), dims=(2, 3))
-                    fog_full = F.interpolate(fog_shift, size=(height, width), mode="bilinear", align_corners=False)
-                    # El humo se concentra entre plano medio y fondo (detrás del sujeto cercano!)
-                    depth_fog_mask = torch.clamp((0.78 - depth_w) * 1.45, 0.0, 1.0)
-                    if atmosfera == "antorcha":
-                        fog_tint = torch.tensor([1.00, 0.72, 0.38], device=device).view(1, 3, 1, 1)
-                        fog_amt = 0.14
-                        flicker = 1.0 + 0.055 * (
-                            math.sin(u * 2.0 * math.pi * 5.3)
-                            + 0.6 * math.sin(u * 2.0 * math.pi * 11.7 + 1.1)
-                            + 0.35 * math.cos(u * 2.0 * math.pi * 19.1)
-                        )
+                    # 3. Atmósfera viva (humo volumétrico detrás del primer plano + parpadeo de luz)
+                    if atmosfera != "ninguna" and fog_map is not None:
+                        sx = int(round(u * width * 0.18))
+                        sy = int(round(-u * height * 0.06))
+                        fog_shift = torch.roll(fog_map, shifts=(sy // 2, sx // 2), dims=(2, 3))
+                        fog_full = F.interpolate(fog_shift, size=(height, width), mode="bilinear", align_corners=False)
+                        # El humo se concentra entre plano medio y fondo (detrás del sujeto cercano!)
+                        depth_fog_mask = torch.clamp((0.78 - depth_w) * 1.45, 0.0, 1.0)
+                        if atmosfera == "antorcha":
+                            fog_tint = torch.tensor([1.00, 0.72, 0.38], device=device).view(1, 3, 1, 1)
+                            fog_amt = 0.14
+                            flicker = 1.0 + 0.055 * (
+                                math.sin(u * 2.0 * math.pi * 5.3)
+                                + 0.6 * math.sin(u * 2.0 * math.pi * 11.7 + 1.1)
+                                + 0.35 * math.cos(u * 2.0 * math.pi * 19.1)
+                            )
+                            lum = 0.2126 * frame[:, 0:1] + 0.7152 * frame[:, 1:2] + 0.0722 * frame[:, 2:3]
+                            warm_mask = torch.clamp((lum - 0.22) * 1.6, 0.0, 1.0) * (0.45 + 0.55 * depth_w)
+                            warm_gain = torch.tensor([1.0 + (flicker - 1.0) * 1.3, 1.0 + (flicker - 1.0) * 0.75, 1.0 + (flicker - 1.0) * 0.25], device=device).view(1, 3, 1, 1)
+                            frame = torch.clamp(frame * (1.0 - warm_mask) + (frame * warm_gain) * warm_mask, 0.0, 1.0)
+                        elif atmosfera == "niebla_epica":
+                            fog_tint = torch.tensor([0.78, 0.86, 0.96], device=device).view(1, 3, 1, 1)
+                            fog_amt = 0.19
+                        elif atmosfera == "museo_luz":
+                            fog_tint = torch.tensor([0.98, 0.90, 0.74], device=device).view(1, 3, 1, 1)
+                            fog_amt = 0.09
+                        else:  # polvo_cine
+                            fog_tint = torch.tensor([0.95, 0.85, 0.68], device=device).view(1, 3, 1, 1)
+                            fog_amt = 0.08
+                        fog_layer = fog_full * depth_fog_mask * fog_amt
+                        frame = 1.0 - (1.0 - frame) * (1.0 - fog_layer * fog_tint)
+
+                    # 4. Acabado óptico 35 mm en GPU (halation cálida + viñeta + shoulder + grano vivo)
+                    if halation > 0.0:
                         lum = 0.2126 * frame[:, 0:1] + 0.7152 * frame[:, 1:2] + 0.0722 * frame[:, 2:3]
-                        warm_mask = torch.clamp((lum - 0.22) * 1.6, 0.0, 1.0) * (0.45 + 0.55 * depth_w)
-                        warm_gain = torch.tensor([1.0 + (flicker - 1.0) * 1.3, 1.0 + (flicker - 1.0) * 0.75, 1.0 + (flicker - 1.0) * 0.25], device=device).view(1, 3, 1, 1)
-                        frame = torch.clamp(frame * (1.0 - warm_mask) + (frame * warm_gain) * warm_mask, 0.0, 1.0)
-                    elif atmosfera == "niebla_epica":
-                        fog_tint = torch.tensor([0.78, 0.86, 0.96], device=device).view(1, 3, 1, 1)
-                        fog_amt = 0.19
-                    elif atmosfera == "museo_luz":
-                        fog_tint = torch.tensor([0.98, 0.90, 0.74], device=device).view(1, 3, 1, 1)
-                        fog_amt = 0.09
-                    else:  # polvo_cine
-                        fog_tint = torch.tensor([0.95, 0.85, 0.68], device=device).view(1, 3, 1, 1)
-                        fog_amt = 0.08
-                    fog_layer = fog_full * depth_fog_mask * fog_amt
-                    frame = 1.0 - (1.0 - frame) * (1.0 - fog_layer * fog_tint)
+                        hi = frame * (torch.clamp((lum - 0.68) / 0.32, 0.0, 1.0) ** 1.55)
+                        h1 = _blur_separable_gpu(hi, k_halo1)
+                        h_half = F.interpolate(hi, scale_factor=0.5, mode="bilinear", align_corners=False)
+                        h2 = F.interpolate(_blur_separable_gpu(h_half, k_halo2), size=(height, width), mode="bilinear", align_corners=False)
+                        halo_tint = torch.tensor([1.0, 0.82, 0.58], device=device).view(1, 3, 1, 1)
+                        halo_add = torch.clamp((0.55 * h1 + 0.45 * h2) * halo_tint * float(halation), 0.0, 0.45)
+                        frame = 1.0 - (1.0 - frame) * (1.0 - halo_add)
 
-                # 4. Acabado óptico 35 mm en GPU (halation cálida + viñeta + shoulder + grano vivo)
-                if halation > 0.0:
-                    lum = 0.2126 * frame[:, 0:1] + 0.7152 * frame[:, 1:2] + 0.0722 * frame[:, 2:3]
-                    hi = frame * (torch.clamp((lum - 0.68) / 0.32, 0.0, 1.0) ** 1.55)
-                    h1 = _blur_separable_gpu(hi, k_halo1)
-                    h_half = F.interpolate(hi, scale_factor=0.5, mode="bilinear", align_corners=False)
-                    h2 = F.interpolate(_blur_separable_gpu(h_half, k_halo2), size=(height, width), mode="bilinear", align_corners=False)
-                    halo_tint = torch.tensor([1.0, 0.82, 0.58], device=device).view(1, 3, 1, 1)
-                    halo_add = torch.clamp((0.55 * h1 + 0.45 * h2) * halo_tint * float(halation), 0.0, 0.45)
-                    frame = 1.0 - (1.0 - frame) * (1.0 - halo_add)
+                    frame = frame * vignette_t
+                    # Black lift sutil + shoulder fílmico suave
+                    frame = 0.008 + frame * 0.992
+                    knee, ceil = 0.82, 0.98
+                    span = ceil - knee
+                    frame = torch.where(frame > knee, knee + span * torch.tanh((frame - knee) / span), frame)
 
-                frame = frame * vignette_t
-                # Black lift sutil + shoulder fílmico suave
-                frame = 0.008 + frame * 0.992
-                knee, ceil = 0.82, 0.98
-                span = ceil - knee
-                frame = torch.where(frame > knee, knee + span * torch.tanh((frame - knee) / span), frame)
+                    if grano > 0.0:
+                        gen_grain.manual_seed(int(seed) * 10007 + fi * 97)
+                        noise = torch.randn((1, 1, height, width), generator=gen_grain, device=device, dtype=torch.float32)
+                        lum_p = 0.2126 * frame[:, 0:1] + 0.7152 * frame[:, 1:2] + 0.0722 * frame[:, 2:3]
+                        mid_w = 1.0 - torch.abs(lum_p - 0.5) * 1.4
+                        frame = torch.clamp(frame + noise * float(grano) * torch.clamp(mid_w, 0.25, 1.0), 0.0, 1.0)
 
-                if grano > 0.0:
-                    gen_grain.manual_seed(int(seed) * 10007 + fi * 97)
-                    noise = torch.randn((1, 1, height, width), generator=gen_grain, device=device, dtype=torch.float32)
-                    lum_p = 0.2126 * frame[:, 0:1] + 0.7152 * frame[:, 1:2] + 0.0722 * frame[:, 2:3]
-                    mid_w = 1.0 - torch.abs(lum_p - 0.5) * 1.4
-                    frame = torch.clamp(frame + noise * float(grano) * torch.clamp(mid_w, 0.25, 1.0), 0.0, 1.0)
+                    rgb_frame = (frame[0].permute(1, 2, 0).clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).cpu().numpy()
 
-                rgb_frame = (frame[0].permute(1, 2, 0).clamp(0.0, 1.0) * 255.0).round().to(torch.uint8).cpu().numpy()
+                    # 5. Partículas 3D reales (polvo/brasas) con paralaje y foco según Z
+                    if particulas:
+                        t_sec = fi / float(fps)
+                        tint_p = (255, 205, 128) if atmosfera == "antorcha" else (246, 232, 200)
+                        for pt in particulas:
+                            px_n = (pt["x0"] + pt["vx"] * t_sec - cam["tx"] * (0.5 + 1.4 * pt["z"])) % 1.0
+                            py_n = (pt["y0"] + pt["vy"] * t_sec - cam["ty"] * (0.5 + 1.4 * pt["z"])) % 1.0
+                            pulse = 0.55 + 0.45 * math.sin(t_sec * pt["freq"] * 2.0 * math.pi + pt["fase"])
+                            cx = int(px_n * (width - 1))
+                            cy = int(py_n * (height - 1))
+                            rad = max(1, int(round(pt["radio"] * (width / 1080.0))))
+                            x1, x2 = max(0, cx - rad), min(width, cx + rad + 1)
+                            y1, y2 = max(0, cy - rad), min(height, cy + rad + 1)
+                            if x2 <= x1 or y2 <= y1:
+                                continue
+                            yy, xx = np.ogrid[y1 - cy : y2 - cy, x1 - cx : x2 - cx]
+                            dist = np.sqrt(xx * xx + yy * yy) / max(float(rad), 1.0)
+                            alpha = np.clip(1.0 - dist, 0.0, 1.0) ** 1.8 * (pt["brillo"] * pulse * 0.42)
+                            patch = rgb_frame[y1:y2, x1:x2].astype(np.float32)
+                            for c_i in range(3):
+                                patch[:, :, c_i] = np.clip(patch[:, :, c_i] + tint_p[c_i] * alpha, 0, 255)
+                            rgb_frame[y1:y2, x1:x2] = patch.astype(np.uint8)
 
-                # 5. Partículas 3D reales (polvo/brasas) con paralaje y foco según Z
-                if particulas:
-                    t_sec = fi / float(fps)
-                    tint_p = (255, 205, 128) if atmosfera == "antorcha" else (246, 232, 200)
-                    for pt in particulas:
-                        px_n = (pt["x0"] + pt["vx"] * t_sec - cam["tx"] * (0.5 + 1.4 * pt["z"])) % 1.0
-                        py_n = (pt["y0"] + pt["vy"] * t_sec - cam["ty"] * (0.5 + 1.4 * pt["z"])) % 1.0
-                        pulse = 0.55 + 0.45 * math.sin(t_sec * pt["freq"] * 2.0 * math.pi + pt["fase"])
-                        cx = int(px_n * (width - 1))
-                        cy = int(py_n * (height - 1))
-                        rad = max(1, int(round(pt["radio"] * (width / 1080.0))))
-                        x1, x2 = max(0, cx - rad), min(width, cx + rad + 1)
-                        y1, y2 = max(0, cy - rad), min(height, cy + rad + 1)
-                        if x2 <= x1 or y2 <= y1:
-                            continue
-                        yy, xx = np.ogrid[y1 - cy : y2 - cy, x1 - cx : x2 - cx]
-                        dist = np.sqrt(xx * xx + yy * yy) / max(float(rad), 1.0)
-                        alpha = np.clip(1.0 - dist, 0.0, 1.0) ** 1.8 * (pt["brillo"] * pulse * 0.42)
-                        patch = rgb_frame[y1:y2, x1:x2].astype(np.float32)
-                        for c_i in range(3):
-                            patch[:, :, c_i] = np.clip(patch[:, :, c_i] + tint_p[c_i] * alpha, 0, 255)
-                        rgb_frame[y1:y2, x1:x2] = patch.astype(np.uint8)
-
-                if fi in qa_indices:
-                    qa_frames.append(rgb_frame.copy())
-                assert proc.stdin is not None
-                proc.stdin.write(rgb_frame.tobytes())
-    finally:
-        if proc.stdin:
-            proc.stdin.close()
-        err_bytes = proc.stderr.read() if proc.stderr else b""
-        rc = proc.wait()
-        if rc != 0:
-            raise RuntimeError(f"FFmpeg falló (rc={rc}): {err_bytes.decode(errors='ignore')}")
+                    if fi in qa_indices:
+                        qa_frames.append(rgb_frame.copy())
+                    assert proc.stdin is not None
+                    proc.stdin.write(rgb_frame.tobytes())
+        finally:
+            if proc.stdin:
+                proc.stdin.close()
+            err_bytes = proc.stderr.read() if proc.stderr else b""
+            rc = proc.wait()
+            liberar_vram()
+            if rc != 0:
+                raise RuntimeError(f"FFmpeg falló (rc={rc}): {err_bytes.decode(errors='ignore')}")
 
     if guardar_qa is not None and qa_frames:
         guardar_qa.parent.mkdir(parents=True, exist_ok=True)
