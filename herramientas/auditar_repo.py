@@ -164,7 +164,8 @@ def _leer_bytes_objetivo(norm: str, root: Path, desde_staging: bool) -> tuple[by
             if blob.returncode == 0:
                 return blob.stdout, None
 
-    p = root / norm
+    root_res = root.resolve()
+    p = root_res / norm
     if not p.is_file():
         return None, None
     if p.is_symlink() or p.resolve() != p:
