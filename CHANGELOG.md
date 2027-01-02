@@ -2,6 +2,22 @@
 
 Todos los cambios relevantes del motor **Fábrica de Vídeo Local** se documentan en este archivo.
 
+## [1.2.0] - 2027-01-02
+
+Pipeline 100 % local, modular y liviano para procesar en lote grabaciones OBS de cultos (Windows 11 · RTX 3070 8 GB VRAM / 16 GB RAM) y subirlas por cupos diarios vía YouTube Data API v3 sin quemar tokens de IA.
+
+### Añadido
+- **Paquete `herramientas/predicas_youtube/` + CLI unificado `herramientas/predicas_lote.py`:** subcomandos `init-config`, `escanear`, `analizar`, `importar-plan`, `renderizar`, `subir`, `estado` y `limpiar` respaldados por una base **SQLite** (fuente única de verdad con máquina de estados `DISCOVERED -> ANALYZED -> APPROVED -> RENDERED -> UPLOADED -> VERIFIED | ERROR | SKIPPED`), huella SHA-256 rápida (≤ 3 MiB por archivo) y exportación/importación `plan_predicas.csv` (UTF-8 con BOM compatible con Excel en español y VS Code).
+- **Extractor fiable de fechas reales OBS (`fechas.py`):** prioridad estricta `ffprobe` (`format_tags`/`stream_tags` convertido a zona horaria local) → fecha en nombre OBS (`YYYY-MM-DD`, `DD-MM-YYYY`, `YYYYMMDD`, español) → `mtime`, con `alerta_fecha` automática si hay discrepancia > 1 día por remux tardío y orden cronológico garantizado en SQLite, nombre MP4 (`YYYY-MM-DD__titulo-slug.mp4`), título y descripción.
+- **Detector acústico anti-alabanza en streaming (`detector_alabanza.py`):** analiza audio 16 kHz mono con bajo consumo de RAM (compatible con Python 3.12 estándar y acelerado con NumPy) separando música/alabanza sostenida de predicación hablada (bandas espectrales sub-graves/voz/agudos, ratio de micropausas, dispersión dinámica RMS y suavizado con histéresis), aplicando márgenes conservadores anti-alabanza y alertando bloques musicales intermedios.
+- **Refinamiento parcial con Whisper local en subproceso (`whisper_parcial.py` + `whisper_worker.py`):** transcribe únicamente ventanas cortas en los bordes del corte + los primeros ~8 minutos de la prédica (nunca cultos completos de 2 horas) y libera 100 % la VRAM GPU al terminar cada proceso.
+- **Extractor determinista de citas bíblicas y títulos (`biblia_titulos.py`, 0 tokens LLM):** catálogo completo de los **66 libros de la Biblia** en español (abreviaturas, ordinales y números hablados 1–176), ranking de versículo clave, detección de títulos anunciados oralmente, prioridad estricta de título con tope de 100 caracteres preservando siempre la fecha y descripción estructurada.
+- **Compresor FFmpeg en 1 sola pasada (`compresor.py`):** perfiles `ligero_hevc` (`hevc_nvenc` CQ 28, `-tag:v hvc1`), `compatible_h264` y `ultra_ligero` (720p30) con fallback automático a CPU, audio vocal en 2 pasadas (`highpass=80` + `acompressor` + `loudnorm -14.0 LUFS / -1.5 dBTP`), soporte opcional de `intro_video`, `cierre_video` (con silencio automático si no traen audio), `logo_png`, lower-third nativo y fecha discreta en overlay, escritura atómica (`.tmp.mp4` + validación `ffprobe`) y guardia térmica/cola GPU (`TurnoGPU` + `GuardiaTermica`).
+- **Subidor YouTube Data API v3 (`subidor_youtube.py`):** imports lazy, OAuth 2.0 Desktop, deduplicación contra la playlist `uploads` del canal (1 unidad cada 50 vídeos), subida resumible en bloques de 8 MiB con backoff exponencial, guardado inmediato de `youtube_video_id` en SQLite, cupo diario (`--limite 15`), programación escalonada (`--programar-desde` + `--cada-horas`), manejo seguro de `uploadLimitExceeded` y limpieza segura solo de MP4 ya confirmados (jamás toca originales OBS).
+- **Instalador liviano (`python herramientas/instalar.py predicas` + opción 8 en `Instalar.cmd`)** y `buscar_python_predicas()` en `_entorno.py`: instala solo `numpy` + librerías oficiales de YouTube API y verifica `ffmpeg`/`ffprobe` sin requerir Blender, Three.js, Manim ni HyperFrames.
+- **Seguridad reforzada (`auditar_repo.py` + `.gitignore`):** bloqueo permanente de `client_secret*.json`, `token_youtube*.json`, `predicas_config.json`, extensiones `.sqlite`/`.sqlite3`/`.db` y secretos Google OAuth (`GOCSPX-...`).
+- **Skill anti-quema de tokens (`.agents/skills/predicas-lote-youtube/SKILL.md`)** y suite completa de pruebas automatizadas (`herramientas/test_predicas_youtube.py`).
+
 ## [1.1.0] - 2026-12-29
 
 Actualización mayor de robustez, seguimiento inteligente de rostros 9:16, producción de clips en lote y protección térmica GPU.

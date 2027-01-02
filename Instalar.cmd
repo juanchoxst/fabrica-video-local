@@ -31,9 +31,10 @@ echo   4. Instalar modulo WHISPER (subtitulos palabra por palabra; reusa CUDA si
 echo   5. Instalar modulo VOZ Qwen3-TTS (clonacion de voz CUDA)
 echo   6. Instalar modulo LIMPIEZA VOCAL (UVR / audio-separator)
 echo   7. Preparar motor MOTION 3D (Three.js + WebGL GPU + fuentes)
+echo   8. Instalar modulo PREDICAS YOUTUBE (ligero: NumPy + YouTube API v3 + FFmpeg)
 echo   0. Salir
 echo ------------------------------------------------------------------------
-set /p OP=Elige una opcion (0-7): 
+set /p OP=Elige una opcion (0-8): 
 
 if "%OP%"=="0" exit /b 0
 if "%OP%"=="1" set MOD=estado
@@ -43,6 +44,7 @@ if "%OP%"=="4" set MOD=whisper
 if "%OP%"=="5" set MOD=voz
 if "%OP%"=="6" set MOD=limpieza
 if "%OP%"=="7" set MOD=motion3d
+if "%OP%"=="8" set MOD=predicas
 
 if not defined MOD (
   echo Opcion invalida.

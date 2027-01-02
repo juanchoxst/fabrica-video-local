@@ -1,0 +1,17 @@
+{
+  "numero": 11,
+  "id": "11-explicador-dual",
+  "nombre": "Explicador 3D dual (Amazónico Tech + Editorial)",
+  "bueno_para": "Shorts y vídeos explicativos virales con identidad propia: alterna plató oscuro Río Profundo Tech (turquesa bioluminiscente + oro + coral) con plató crema editorial de cruces '+', protagonizado por el delfín amazónico masculino Yacuruna-Tech hablando con lip-sync, hardware con radiografía y píldoras UI 3D físicas.",
+  "tema_de_muestra": "El delfín amazónico Yacuruna-Tech explica cómo ejecutar una IA local de casi 30 GB en una gráfica de 8 GB repartiendo el peso entre GPU, RAM y SSD, y muestra su ficha open-source con píldoras 3D físicas.",
+  "como_se_construye": {
+    "objetos": "Dos platós integrados con identidad amazónica-tech propia: (1) Plató oscuro Río Profundo con rejilla turquesa anti-aliased (ctx.rejillaTech), nube de cubos 3D (ctx.campoCubos), delfín amazónico masculino hablante estilo Yacuruna-Tech (ctx.mascotaYacuruna con lip-sync, corona jade/oro, chaleco tech y cola curva), hardware PBR con radiografía (ctx.moduloHardware gpu/ram/ssd) y cascada parabólica de bloques turquesa (ctx.cascadaBloques); (2) Plató crema editorial con cruces '+' esmeralda/turquesa detrás del 3D (ctx.panelCruces), emblema 3D con borde jade, tarjeta UI y píldoras 3D biseladas (ctx.placa3d).",
+    "luz": "Cambio real de iluminación entre actos: luces de producto con recortes turquesa bioluminiscente y oro cálido en el acto oscuro; plató luminoso de estudio con sombras suaves sobre marfil puro en el acto crema.",
+    "camara": "3/4 frontal con deriva orgánica, dolly-in dramático sobre la GPU con cierre de foco/bokeh, corte seco al plató crema editorial y plano final limpio dejando bandas seguras para subtítulos tech_editorial y banners.",
+    "materiales": "Piel rosada satinada clearcoat en el delfín, chaleco grafito anodizado, oro metálico, emisivos jade/turquesa HDR, aluminio cepillado y cobre en el disipador GPU, y placas/píldoras UI HD con RoundedBoxGeometry.",
+    "ritmo": "Gancho en 0,0 s con el delfín Yacuruna hablando y gesticulando; contador 29,3 GB en 1,2–3,1 s; push-in esmeralda a GPU en 3,2 s; radiografía + cascada de 29 bloques turquesa en 4,1–5,1 s; estallido verde en 5,2 s; corte al plató crema en 5,6 s con emblema 3D, tarjeta y 3 píldoras con rebote físico.",
+    "postproceso": "Tone mapping neutro, bloom selectivo (umbral 1,45), GTAO, DOF por claves (0,20 general, 0,45 macro GPU, 0,05 plató crema), motion blur 8x y grano sutil."
+  },
+  "como_adaptarlo": "Usa ctx.mascotaYacuruna para vídeos tech con la identidad propia del canal (pasa `palabras` de Whisper a `animar` para lip-sync automático), o cámbialo por ctx.personaje / objetos 3D a medida para finanzas, ciencia o historia conservando la estructura dual oscuro ↔ crema.",
+  "mejor_tramo": [0.5, 9.5]
+}

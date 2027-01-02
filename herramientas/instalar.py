@@ -165,6 +165,29 @@ def motion3d() -> None:
     run(sys.executable, "-B", prep)
 
 
+def predicas() -> None:
+    """Perfil ligero exclusivo para lote de prédicas OBS -> YouTube (sin Blender/Three.js/Manim/HF)."""
+    for tool in ("ffmpeg", "ffprobe"):
+        if not shutil.which(tool):
+            raise SystemExit(
+                f"Falta {tool} en PATH. Instálalo con: winget install -e --id Gyan.FFmpeg y abre otra consola."
+            )
+    py = entorno(
+        "predicas",
+        "numpy",
+        "google-api-python-client",
+        "google-auth-oauthlib",
+        "google-auth-httplib2",
+    )
+    run(
+        py,
+        "-c",
+        "import numpy, googleapiclient, google_auth_oauthlib, google_auth_httplib2; "
+        "print('Predicas YouTube OK · NumPy', numpy.__version__)",
+    )
+    (ROOT / "proyectos").mkdir(parents=True, exist_ok=True)
+
+
 def estado() -> None:
     print(f"Runtime externo: {R}")
     fuentes_ok = sum(1 for n in FONTS if (R / "fuentes" / n).exists() or (ROOT / "recursos" / "fuentes" / n).exists())
@@ -177,6 +200,7 @@ def estado() -> None:
         ("Entorno Audio (-14 LUFS)", R / "audio/Scripts/python.exe", H / "mezcla_audio/.venv/Scripts/python.exe"),
         ("Entorno Voz / CUDA", R / "voz/Scripts/python.exe", H / "qwen-tts/.venv/Scripts/python.exe"),
         ("Entorno Whisper", R / "whisper/Scripts/python.exe", H / "qwen-tts/.venv/Scripts/python.exe"),
+        ("Entorno Prédicas YouTube (ligero)", R / "predicas/Scripts/python.exe", H / "predicas_youtube/.venv/Scripts/python.exe"),
         ("Motion 3D (Three.js WebGL)", ROOT / ".agents/skills/motion-3d/motor/entorno.json", ROOT / ".agents/skills/motion-3d/motor/entorno.json"),
     ]
     for label, p_ext, p_loc in checks:
@@ -189,7 +213,7 @@ def main() -> None:
     parser.add_argument(
         "modulo",
         nargs="?",
-        choices=["base", "audio", "voz", "whisper", "limpieza", "motion3d", "estado"],
+        choices=["base", "audio", "voz", "whisper", "limpieza", "motion3d", "predicas", "estado"],
         default="base",
     )
     opt = parser.parse_args().modulo
@@ -210,6 +234,8 @@ def main() -> None:
         entorno(objetivo, "audio-separator[gpu]" if objetivo == "voz" else "audio-separator")
     elif opt == "motion3d":
         motion3d()
+    elif opt == "predicas":
+        predicas()
     elif opt == "estado":
         estado()
 

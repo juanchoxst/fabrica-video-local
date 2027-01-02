@@ -107,6 +107,31 @@ class TestSubtitulosHF(unittest.TestCase):
             self.assertIn(f'data-estilo="{est}"', doc_e)
             self.assertNotIn("drop-shadow", doc_e)
 
+        # Estilo tech_editorial con temas oscuro/claro y palabras clave con color propio
+        claves = subhf.parsear_palabras_clave("marfil:#7C3AED,brilla:#15803D")
+        temas = subhf.parsear_temas_tiempo("0:oscuro,0.8:claro")
+        doc_te, s_te = subhf.construir_html(
+            grupos, formato="9x16", estilo="tech_editorial", palabras_clave=claves, temas_tiempo=temas
+        )
+        self.assertEqual(s_te, 0)
+        self.assertIn("tema-oscuro", doc_te)
+        self.assertIn("tema-claro", doc_te)
+        self.assertIn("sub-w-serif", doc_te)
+        self.assertIn("#7C3AED", doc_te)
+
+        # Generador de banners-capítulo
+        import generar_banners_hf as banhf
+        bhtml = banhf.construir_banners_html(
+            [
+                {"inicio": 0.0, "fin": 5.0, "linea1": "IA de 30 GB", "linea2": "EN 8 GB DE GPU", "color_caja": "#7C3AED", "tema": "oscuro"},
+                {"inicio": 5.0, "fin": 10.0, "linea1": "Local", "linea2": "EN TU PC", "color_caja": "#15803D", "tema": "claro"},
+            ],
+            formato="9x16",
+        )
+        self.assertIn('data-composition-id="banners"', bhtml)
+        self.assertNotIn("drop-shadow", bhtml)
+        self.assertIn("#141418", bhtml)
+
     def test_profundidad_3d_curvas_y_particulas(self):
         self.assertAlmostEqual(profundidad_3d.suavizar_curva_cine(0.0), 0.0, places=6)
         self.assertAlmostEqual(profundidad_3d.suavizar_curva_cine(1.0), 1.0, places=6)

@@ -18,7 +18,11 @@ python herramientas/hyperframes/kit_estudio/nuevo_proyecto_hf.py --dir proyectos
 # 2. Subtítulos palabra por palabra V3 sin caja negra CapCut (top: 1288px en 9:16)
 python herramientas/hyperframes/kit_estudio/generar_subtitulos_hf.py --palabras proyectos/<p>/locucion_completa_palabras.json --salida proyectos/<p>/hf_video/compositions/subtitulos.html --formato 9x16 --estilo cine_editorial
 ```
-Estilos de subtítulo: `cine_editorial` (predeterminado), `netflix_sobrio`, `viral_limpio`.
+Estilos de subtítulo: `cine_editorial` (predeterminado), `netflix_sobrio`, `viral_limpio`, `tech_editorial` (arriba, Sans + Serif Italic con pastilla de color acento y cambio automático `--temas-tiempo 0:oscuro,5.6:claro`).
+Para banners-capítulo inferiores (Estilo 11 Explicador Dual):
+```powershell
+python herramientas/hyperframes/kit_estudio/generar_banners_hf.py --banners proyectos/<p>/banners.json --salida proyectos/<p>/hf_video/compositions/banners.html --formato 9x16
+```
 
 ## 2. Contrato Técnico Seek-Safe + GSAP Pro (OBLIGATORIO)
 1. **Siempre `gsap.timeline({ paused: true })`** registrado en `window.__timelines["<composition-id>"] = tl; tl.seek(0);`.

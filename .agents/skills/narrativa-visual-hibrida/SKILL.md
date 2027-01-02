@@ -12,10 +12,11 @@ description: >-
 > **Regla de oro:** Un relato cinematográfico necesita **movimiento real en los momentos humanos clave**. Prohibido entregar un vídeo entero hecho de 8 imágenes fijas de IA con zoom lento.
 
 ## 1. Jerarquía de Material Visual (en orden de calidad real)
-1. **Clips de vídeo reales (`buscar_video_real.py` / archivo / propios):** B-roll real de paisajes, manos, fuego, agua, calles, documentos, historia, archivo CC0 (Internet Archive, Wikimedia Commons, Pexels/Pixabay).
+1. **Clips de vídeo reales (`buscar_video_real.py` + BajaYa local / 8 directorios):** B-roll real de personas, familias, paisajes, manos, fuego, agua, calles y archivo en **Mixkit**, **YouTube CC** (descargado vía **BajaYa local `http://192.168.1.5:8899`** con respaldo `yt-dlp`), **Wikimedia Commons**, **NASA**, **Internet Archive** y (con API key opcional) **Pexels / Pixabay / Coverr**. Guarda siempre `.mp4.json` con `credito_corto` para citar al autor discretamente abajo a la derecha (`15–18 px`, opacidad `0.55–0.65`).
    ```powershell
-   python herramientas/buscar_video_real.py --buscar "desert wind sand sunset" --limite 8
-   python herramientas/buscar_video_real.py --descargar "<URL_MP4>" --salida "proyectos/<p>/clips/desierto.mp4" --fuente "Archive.org" --licencia "Public Domain"
+   python herramientas/buscar_video_real.py --listar-directorios
+   python herramientas/buscar_video_real.py --buscar "family dinner candles" --fuente todas --limite 4
+   python herramientas/buscar_video_real.py --descargar "<URL_YOUTUBE_O_MP4>" --salida "proyectos/<p>/clips/escena.mp4" --duracion 8
    ```
 2. **Planos hero en movimiento (para personajes históricos/bíblicos donde no existe archivo real):**
    - Usa clips propios o autorizados (ej. vídeo generativo expresamente aprobado por el usuario en los **3–5 planos clave** de `3–5 s`, nunca todo el vídeo).

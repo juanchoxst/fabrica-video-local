@@ -39,7 +39,7 @@ const FORMATOS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 108
 let W = 1920, H = 1080, FPS = 30;
 let renderer, escena, camara, comp, g;
 let pintarEscena = () => {}, dibujar2d = null, debajo2d = null;
-let rotulos = [], titulos = [], cifras = [], contactos = [], tras = [];
+let rotulos = [], titulos = [], cifras = [], banners = [], contactos = [], tras = [];
 let fuente3d = null;
 let Q = null;            // calidad efectiva (gpu/cpu, boceto/final)
 let P = null;            // ajustes de postproceso vivos (la escena los cambia)
@@ -1962,6 +1962,1363 @@ function pintarCifra(C) {
 }
 
 // ---------------------------------------------------------------------------
+//  Primitivas Explicador Tech / Dual (plató oscuro ↔ crema editorial)
+//  Todas 100 % deterministas (seek-safe) y GPU-friendly.
+// ---------------------------------------------------------------------------
+
+// rejillaTech({tam, paso, color, fondo, opacidad, glow, y}) → suelo tech en perspectiva anti-aliased
+function rejillaTech(op = {}) {
+  const tam = op.tam ?? 46;
+  const U = {
+    uColor: { value: color(op.color || '#6d4aff') },
+    uFondo: { value: color(op.fondo || '#0c0918') },
+    uGlow: { value: color(op.glow || op.color || '#7c3aed') },
+    uPaso: { value: op.paso ?? 0.85 },
+    uOpacidad: { value: op.opacidad ?? 0.72 },
+    uRadio: { value: op.radio ?? 20.0 },
+    uGlowFuerza: { value: op.glowFuerza ?? 0.24 },
+  };
+  const m = new THREE.ShaderMaterial({
+    uniforms: U,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 vMundo;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vMundo = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor, uFondo, uGlow;
+      uniform float uPaso, uOpacidad, uRadio, uGlowFuerza;
+      varying vec3 vMundo;
+      void main() {
+        vec2 coord = vMundo.xz / uPaso;
+        vec2 g = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec2(0.002));
+        float linea = 1.0 - min(min(g.x, g.y), 1.0);
+        vec2 coordM = vMundo.xz / (uPaso * 4.0);
+        vec2 gM = abs(fract(coordM - 0.5) - 0.5) / max(fwidth(coordM), vec2(0.002));
+        float mayor = 1.0 - min(min(gM.x, gM.y), 1.0);
+        float dist = length(vMundo.xz);
+        float fade = 1.0 - smoothstep(uRadio * 0.22, uRadio, dist);
+        float glow = exp(-dist * 0.14) * uGlowFuerza;
+        vec3 col = mix(uFondo, uColor, clamp(linea * 0.7 + mayor * 0.55, 0.0, 1.0)) + uGlow * glow;
+        float alpha = clamp((linea * 0.62 + mayor * 0.48 + glow * 0.5) * fade * uOpacidad, 0.0, 1.0);
+        gl_FragColor = vec4(col, alpha);
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(tam, tam), m);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = op.y ?? 0.004;
+  mesh.renderOrder = 0;
+  mesh.userData.sinAO = true;
+  mesh.setColor = (colLinea, colGlow, opacidad) => {
+    if (colLinea) U.uColor.value.copy(color(colLinea));
+    if (colGlow) U.uGlow.value.copy(color(colGlow));
+    if (opacidad !== undefined) U.uOpacidad.value = opacidad;
+  };
+  mesh.uniforms = U;
+  escena.add(mesh);
+  return mesh;
+}
+
+// crucesEditorial(g, t, op) → retícula de cruces '+' minimalistas para plató crema editorial (capa 2D)
+function crucesEditorial(gg, t, op = {}) {
+  const alfa = op.alfa ?? 1;
+  if (alfa <= 0.005) return;
+  const k = u();
+  const paso = (op.paso ?? 155) * k;
+  const brazo = (op.brazo ?? 9) * k;
+  const col1 = op.color || '#18a355';
+  const col2 = op.colorSec || '#7c3aed';
+  const offX = ((op.velX ?? 0) * t) % paso;
+  const offY = ((op.velY ?? 0) * t) % paso;
+  gg.save();
+  gg.lineWidth = (op.grosor ?? 2.0) * k;
+  gg.lineCap = 'round';
+  const cols = Math.ceil(W / paso) + 2;
+  const rows = Math.ceil(H / paso) + 2;
+  const x0 = (W - (cols - 2) * paso) / 2 + offX;
+  const y0 = (H - (rows - 2) * paso) / 2 + offY;
+  for (let r = -1; r < rows; r++) {
+    for (let c = -1; c < cols; c++) {
+      const x = x0 + c * paso;
+      const y = y0 + r * paso;
+      const nx = Math.abs(x / W - 0.5) * 2;
+      const ny = Math.abs(y / H - 0.5) * 2;
+      const vig = 1 - Math.min(0.65, (nx * nx + ny * ny) * 0.25);
+      gg.globalAlpha = alfa * (op.opacidad ?? 0.36) * vig;
+      gg.strokeStyle = ((r + c) % 3 === 0) ? col2 : col1;
+      gg.beginPath();
+      gg.moveTo(x - brazo, y); gg.lineTo(x + brazo, y);
+      gg.moveTo(x, y - brazo); gg.lineTo(x, y + brazo);
+      gg.stroke();
+    }
+  }
+  gg.restore();
+}
+
+// campoCubos({cantidad, semilla, colores, radioMin, radioMax, yBase}) → campo de cubos 3D biselados al fondo
+function campoCubos(op = {}) {
+  const n = op.cantidad ?? 110;
+  const rnd = azar(op.semilla ?? 42);
+  const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.14);
+  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.36, metalness: 0.08, clearcoat: 0.35 });
+  const im = new THREE.InstancedMesh(geo, m, n);
+  im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+  const items = [];
+  const xSpan = op.ancho ?? 11.5;
+  const zMin = op.zMin ?? -2.4, zMax = op.zMax ?? -9.2;
+  for (let i = 0; i < n; i++) {
+    const s = 0.18 + Math.pow(rnd(), 1.4) * 0.36;
+    const x = (rnd() - 0.5) * xSpan;
+    const z = zMin + rnd() * (zMax - zMin);
+    const apilado = rnd() < 0.35 ? s * (0.85 + rnd() * 1.1) : 0;
+    const flota = rnd() < 0.22;
+    items.push({
+      x, z, s,
+      y: s / 2 + apilado + (flota ? 0.35 + rnd() * 1.2 : 0),
+      flota,
+      rx: (rnd() - 0.5) * (flota ? 0.7 : 0.08),
+      ry: rnd() * Math.PI * 2,
+      rz: (rnd() - 0.5) * (flota ? 0.7 : 0.08),
+      fase: rnd() * Math.PI * 2,
+      vel: 0.6 + rnd() * 0.9,
+      slotColor: rnd() < 0.16 ? 2 : (rnd() < 0.52 ? 1 : 0),
+    });
+  }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  const paletaActual = (op.colores || ['#323045', '#524f68', '#7c3aed']).map(color);
+  im.setPaleta = (cols) => {
+    const cs = cols.map(color);
+    items.forEach((it, i) => im.setColorAt(i, cs[it.slotColor % cs.length]));
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  };
+  im.setPaleta(paletaActual);
+  im.pintar = (t, cfg = {}) => {
+    const yBase = cfg.yBase ?? (op.yBase ?? 0);
+    const kEsc = cfg.escala ?? 1;
+    const amp = cfg.flotar ?? 1;
+    for (let i = 0; i < n; i++) {
+      const it = items[i];
+      const bob = it.flota ? Math.sin(t * 1.5 * it.vel + it.fase) * 0.14 * amp : Math.sin(t * 0.9 * it.vel + it.fase) * 0.015 * amp;
+      p.set(it.x, yBase + it.y + bob, it.z);
+      e.set(it.rx + (it.flota ? t * 0.28 * it.vel : 0), it.ry + (it.flota ? t * 0.35 * it.vel : 0), it.rz);
+      q.setFromEuler(e);
+      const ss = Math.max(0.0001, it.s * kEsc);
+      sc.set(ss, ss, ss);
+      m4.compose(p, q, sc);
+      im.setMatrixAt(i, m4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  im.pintar(0);
+  escena.add(im);
+  return im;
+}
+
+// placa3d({ancho, alto, grosor, radio, colorFondo, bordeColor, bordeEmisivo, tipo:'pildora'|'tarjeta'|'icono', texto, colorTexto, dibujar, dinamica})
+function placa3d(op = {}) {
+  const w = op.ancho ?? 2.2, h = op.alto ?? 0.62, d = op.grosor ?? 0.16;
+  const radio = op.radio ?? Math.min(w, h) * 0.14;
+  const gq = new THREE.Group();
+  const colCuerpo = op.colorFondo || (op.tipo === 'tarjeta' ? '#faf8f2' : '#168a43');
+  const matCuerpo = op.tipo === 'tarjeta'
+    ? mat.plastico(colCuerpo, { roughness: 0.44, clearcoat: 0.28 })
+    : mat.brillante(colCuerpo, { roughness: 0.22, clearcoat: 0.85, clearcoatRoughness: 0.12 });
+  const cuerpo = caja(w, h, d, matCuerpo, radio, 4);
+  gq.add(cuerpo);
+
+  if (op.bordeColor) {
+    const bw = op.bordeAncho ?? 0.065;
+    const matBorde = op.bordeEmisivo
+      ? mat.emisivo(op.bordeColor, op.bordeEmisivo, { roughness: 0.25 })
+      : mat.brillante(op.bordeColor, { roughness: 0.2 });
+    const marco = caja(w + bw * 2, h + bw * 2, d * 0.78, matBorde, radio + bw * 0.6, 4);
+    marco.position.z = -d * 0.08;
+    gq.add(marco);
+  }
+
+  const cw = op.pxW ?? 1024;
+  const ch = op.pxH ?? Math.max(128, Math.round(cw * (h / w)));
+  const c = document.createElement('canvas');
+  c.width = cw; c.height = ch;
+  const gg = c.getContext('2d');
+  const tx = new THREE.CanvasTexture(c);
+  tx.colorSpace = THREE.SRGBColorSpace;
+  tx.anisotropy = 8;
+
+  const dibujarCara = (estado) => {
+    gg.clearRect(0, 0, cw, ch);
+    const rr = (radio / Math.min(w, h)) * Math.min(cw, ch) * 0.92;
+    gg.save();
+    gg.beginPath(); gg.roundRect(4, 4, cw - 8, ch - 8, rr); gg.clip();
+    if (op.dibujar) {
+      op.dibujar(gg, cw, ch, estado);
+    } else {
+      // pildora por defecto: degradado sutil + brillo superior + texto bold centrado
+      const gr = gg.createLinearGradient(0, 0, 0, ch);
+      gr.addColorStop(0, colCuerpo);
+      gr.addColorStop(1, colCuerpo);
+      gg.fillStyle = gr;
+      gg.fillRect(0, 0, cw, ch);
+      const hi = gg.createLinearGradient(0, 0, 0, ch * 0.45);
+      hi.addColorStop(0, 'rgba(255,255,255,0.22)');
+      hi.addColorStop(1, 'rgba(255,255,255,0)');
+      gg.fillStyle = hi;
+      gg.fillRect(0, 0, cw, ch * 0.45);
+      if (op.texto) {
+        const tam = Math.round(ch * (op.escalaTexto ?? 0.56));
+        gg.fillStyle = op.colorTexto || '#ffffff';
+        gg.font = `800 ${tam}px Inter`;
+        gg.textAlign = 'center';
+        gg.textBaseline = 'middle';
+        gg.fillText(op.texto, cw / 2, ch / 2 + tam * 0.04);
+      }
+    }
+    gg.restore();
+    tx.needsUpdate = true;
+  };
+  dibujarCara(op.estadoInicial);
+
+  const matCara = new THREE.MeshPhysicalMaterial({
+    map: tx,
+    transparent: true,
+    roughness: op.tipo === 'tarjeta' ? 0.46 : 0.22,
+    clearcoat: op.tipo === 'tarjeta' ? 0.22 : 0.72,
+    clearcoatRoughness: 0.14,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    ...(op.caraEmisiva ? { emissive: color('#ffffff'), emissiveMap: tx, emissiveIntensity: op.caraEmisiva } : {}),
+  });
+  const cara = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.96, h * 0.94), matCara);
+  cara.position.z = d / 2 + 0.003;
+  cara.castShadow = false; cara.receiveShadow = true;
+  gq.add(cara);
+  gq.actualizar = dibujarCara;
+  gq.userData.textura = tx;
+  gq.userData.cuerpo = cuerpo;
+  return gq;
+}
+
+// orbeMascota({color, acento, radio}) → núcleo/mascota 3D articulado con pantalla facial dinámica y brazos
+function orbeMascota(op = {}) {
+  const R = op.radio ?? 1.02;
+  const colPrin = op.color || '#7c3aed';
+  const colCla = op.colorClaro || '#a78bfa';
+  const colOsc = op.colorOscuro || '#1b1828';
+  const raiz = new THREE.Group();
+
+  const mPrin = mat.brillante(colPrin, { roughness: 0.22, clearcoat: 0.95 });
+  const mCla = mat.brillante(colCla, { roughness: 0.26, clearcoat: 0.8 });
+  const mMetal = mat.cepillado('#d8dce6', { roughness: 0.32 });
+  const mOsc = mat.brillante(colOsc, { roughness: 0.26, clearcoat: 0.7 });
+  const mGlow = mat.luz(colCla, 2.8);
+
+  // 1. Anillo exterior segmentado (8 placas biseladas alrededor del núcleo)
+  const aroGrupo = new THREE.Group();
+  const baseAro = toro(R * 0.86, R * 0.145, mOsc);
+  aroGrupo.add(baseAro);
+  const aroGlow = toro(R * 0.74, R * 0.026, mGlow);
+  aroGlow.position.z = R * 0.12;
+  aroGrupo.add(aroGlow);
+
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const seg = caja(R * 0.50, R * 0.24, R * 0.34, i % 2 === 0 ? mPrin : mCla, R * 0.045, 3);
+    seg.position.set(Math.cos(ang) * R * 0.92, Math.sin(ang) * R * 0.92, 0);
+    seg.rotation.z = ang + Math.PI / 2;
+    const remache = cilindroBisel(R * 0.055, R * 0.37, mMetal, { bisel: R * 0.015, seg: 18 });
+    remache.rotation.x = Math.PI / 2;
+    remache.position.set(Math.cos(ang + Math.PI / 8) * R * 0.94, Math.sin(ang + Math.PI / 8) * R * 0.94, 0);
+    aroGrupo.add(seg, remache);
+  }
+  raiz.add(aroGrupo);
+
+  // 2. Halo de 28 rayos radiales pulsantes detrás del anillo
+  const haloGrupo = new THREE.Group();
+  haloGrupo.position.z = -R * 0.22;
+  const mRayo = mat.luz('#c4b5fd', 2.4);
+  for (let i = 0; i < 28; i++) {
+    const ang = (i / 28) * Math.PI * 2;
+    const largo = (i % 2 === 0 ? 0.24 : 0.14) * R;
+    const rayo = caja(R * 0.028, largo, R * 0.02, mRayo, R * 0.006, 2);
+    rayo.castShadow = false;
+    rayo.position.set(Math.cos(ang) * (R * 1.24 + largo * 0.35), Math.sin(ang) * (R * 1.24 + largo * 0.35), 0);
+    rayo.rotation.z = ang - Math.PI / 2;
+    haloGrupo.add(rayo);
+  }
+  raiz.add(haloGrupo);
+
+  // 3. Cabina central + pantalla facial circular dinámica (512x512)
+  const cascoTras = cilindroBisel(R * 0.72, R * 0.42, mOsc, { bisel: R * 0.05, seg: 48 });
+  cascoTras.rotation.x = Math.PI / 2;
+  cascoTras.position.z = -R * 0.10;
+  raiz.add(cascoTras);
+
+  const cCara = document.createElement('canvas');
+  cCara.width = 512; cCara.height = 512;
+  const gCara = cCara.getContext('2d');
+  const txCara = new THREE.CanvasTexture(cCara);
+  txCara.colorSpace = THREE.SRGBColorSpace;
+  txCara.anisotropy = 8;
+
+  function dibujarCara(expresion = 'feliz', t = 0, miradaX = 0, miradaY = 0) {
+    const Wc = 512, cx = 256, cy = 256;
+    gCara.clearRect(0, 0, Wc, Wc);
+    // Fondo claro luminoso con halo radial suave
+    const bg = gCara.createRadialGradient(cx, cy - 30, 20, cx, cy, 250);
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(0.68, '#ebe7f8');
+    bg.addColorStop(1, '#c5bce4');
+    gCara.fillStyle = bg;
+    gCara.beginPath(); gCara.arc(cx, cy, 252, 0, Math.PI * 2); gCara.fill();
+
+    // Hélice/diafragma decorativo girando sutilmente detrás de la cara
+    gCara.save();
+    gCara.translate(cx, cy);
+    gCara.rotate(t * 0.55);
+    gCara.fillStyle = 'rgba(139, 92, 246, 0.12)';
+    for (let i = 0; i < 6; i++) {
+      gCara.rotate(Math.PI / 3);
+      gCara.beginPath();
+      gCara.roundRect(24, -18, 175, 44, 22);
+      gCara.fill();
+    }
+    gCara.restore();
+
+    // Esfera facial blanca central con sombra suave
+    gCara.save();
+    gCara.shadowColor = 'rgba(67, 41, 130, 0.25)';
+    gCara.shadowBlur = 24;
+    gCara.fillStyle = '#fcfbff';
+    gCara.beginPath(); gCara.arc(cx + miradaX * 14, cy + 8 + miradaY * 10, 118, 0, Math.PI * 2); gCara.fill();
+    gCara.restore();
+    gCara.strokeStyle = 'rgba(124, 58, 237, 0.28)';
+    gCara.lineWidth = 6;
+    gCara.beginPath(); gCara.arc(cx + miradaX * 14, cy + 8 + miradaY * 10, 118, 0, Math.PI * 2); gCara.stroke();
+
+    const fx = cx + miradaX * 18, fy = cy + 8 + miradaY * 12;
+    const parpadeo = ((t % 3.4) > 3.24) && expresion !== 'feliz';
+
+    // Mejillas ruborizadas suaves
+    gCara.fillStyle = 'rgba(244, 114, 182, 0.22)';
+    gCara.beginPath(); gCara.ellipse(fx - 64, fy + 18, 18, 10, 0, 0, Math.PI * 2); gCara.fill();
+    gCara.beginPath(); gCara.ellipse(fx + 64, fy + 18, 18, 10, 0, 0, Math.PI * 2); gCara.fill();
+
+    gCara.strokeStyle = '#1f1833';
+    gCara.fillStyle = '#1f1833';
+    gCara.lineCap = 'round';
+    gCara.lineJoin = 'round';
+
+    if (expresion === 'feliz') {
+      gCara.lineWidth = 14;
+      [-42, 42].forEach(ox => {
+        gCara.beginPath(); gCara.arc(fx + ox, fy - 12, 22, Math.PI * 1.12, Math.PI * 1.88); gCara.stroke();
+      });
+      // Boca abierta sonriente
+      gCara.fillStyle = '#2d1c47';
+      gCara.beginPath(); gCara.arc(fx, fy + 16, 28, 0, Math.PI); gCara.closePath(); gCara.fill();
+      gCara.fillStyle = '#f472b6';
+      gCara.beginPath(); gCara.ellipse(fx, fy + 34, 15, 9, 0, 0, Math.PI * 2); gCara.fill();
+    } else if (expresion === 'esfuerzo') {
+      // Cejas decididas + ojos firmes con brillo + sonrisa retadora
+      [-40, 40].forEach((ox, idx) => {
+        const dir = idx === 0 ? 1 : -1;
+        if (parpadeo) {
+          gCara.lineWidth = 9;
+          gCara.beginPath(); gCara.moveTo(fx + ox - 16, fy - 8); gCara.lineTo(fx + ox + 16, fy - 8); gCara.stroke();
+        } else {
+          gCara.fillStyle = '#1f1833';
+          gCara.beginPath(); gCara.ellipse(fx + ox, fy - 6, 13, 16, 0, 0, Math.PI * 2); gCara.fill();
+          gCara.fillStyle = '#ffffff';
+          gCara.beginPath(); gCara.arc(fx + ox - 4, fy - 12, 5, 0, Math.PI * 2); gCara.fill();
+        }
+        gCara.strokeStyle = '#1f1833';
+        gCara.lineWidth = 10;
+        gCara.beginPath();
+        gCara.moveTo(fx + ox - 20 * dir, fy - 34);
+        gCara.lineTo(fx + ox + 18 * dir, fy - 22);
+        gCara.stroke();
+      });
+      gCara.lineWidth = 9;
+      gCara.beginPath(); gCara.arc(fx, fy + 18, 20, 0.15 * Math.PI, 0.85 * Math.PI); gCara.stroke();
+    } else if (expresion === 'sorpresa') {
+      [-40, 40].forEach(ox => {
+        gCara.fillStyle = '#1f1833';
+        gCara.beginPath(); gCara.arc(fx + ox, fy - 12, 18, 0, Math.PI * 2); gCara.fill();
+        gCara.fillStyle = '#ffffff';
+        gCara.beginPath(); gCara.arc(fx + ox - 6, fy - 18, 6, 0, Math.PI * 2); gCara.fill();
+        gCara.beginPath(); gCara.arc(fx + ox + 5, fy - 6, 3, 0, Math.PI * 2); gCara.fill();
+      });
+      gCara.fillStyle = '#2d1c47';
+      gCara.beginPath(); gCara.ellipse(fx, fy + 28, 16, 20, 0, 0, Math.PI * 2); gCara.fill();
+    } else {
+      // 'enfoque' / 'guino'
+      [-40, 40].forEach((ox, idx) => {
+        if (parpadeo || (expresion === 'guino' && idx === 1)) {
+          gCara.lineWidth = 10;
+          gCara.beginPath(); gCara.arc(fx + ox, fy - 8, 18, Math.PI * 1.15, Math.PI * 1.85); gCara.stroke();
+        } else {
+          gCara.fillStyle = '#1f1833';
+          gCara.beginPath(); gCara.ellipse(fx + ox, fy - 10, 14, 18, 0, 0, Math.PI * 2); gCara.fill();
+          gCara.fillStyle = '#ffffff';
+          gCara.beginPath(); gCara.arc(fx + ox - 5, fy - 16, 5.5, 0, Math.PI * 2); gCara.fill();
+        }
+      });
+      gCara.lineWidth = 9;
+      gCara.beginPath(); gCara.arc(fx, fy + 15, 22, 0.12 * Math.PI, 0.88 * Math.PI); gCara.stroke();
+    }
+    txCara.needsUpdate = true;
+  }
+  dibujarCara('feliz', 0);
+
+  const pantalla = new THREE.Mesh(
+    new THREE.CircleGeometry(R * 0.69, 48),
+    new THREE.MeshStandardMaterial({ map: txCara, emissive: '#ffffff', emissiveMap: txCara, emissiveIntensity: 0.14, roughness: 0.34 })
+  );
+  pantalla.position.z = R * 0.125;
+  raiz.add(pantalla);
+
+  // Pequeña consola interior abajo de la pantalla
+  const consola = caja(R * 0.72, R * 0.08, R * 0.22, mOsc, R * 0.02);
+  consola.position.set(0, -R * 0.42, R * 0.22);
+  raiz.add(consola);
+
+  // 4. Tapa / corona superior elevable + emblema 3D giratorio dentro
+  const tapaGrupo = new THREE.Group();
+  tapaGrupo.position.set(0, R * 0.94, 0);
+  const corona = cilindroBisel(R * 0.62, R * 0.24, mOsc, { bisel: R * 0.04, seg: 48 });
+  const anilloCorona = toro(R * 0.56, R * 0.024, mGlow);
+  anilloCorona.rotation.x = Math.PI / 2;
+  anilloCorona.position.y = R * 0.11;
+  const emblema = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const petalo = caja(R * 0.22, R * 0.08, R * 0.12, mCla, R * 0.02);
+    petalo.position.set(Math.cos(a) * R * 0.16, -R * 0.16, Math.sin(a) * R * 0.16);
+    petalo.rotation.y = -a + 0.4;
+    emblema.add(petalo);
+  }
+  tapaGrupo.add(corona, anilloCorona, emblema);
+  raiz.add(tapaGrupo);
+
+  // 5. Medallón inferior
+  const medallon = new THREE.Group();
+  medallon.position.set(0, -R * 1.02, R * 0.14);
+  const medDisco = cilindroBisel(R * 0.24, R * 0.10, mPrin, { bisel: R * 0.025, seg: 32 });
+  medDisco.rotation.x = Math.PI / 2;
+  const medAro = toro(R * 0.22, R * 0.02, mMetal);
+  medAro.position.z = R * 0.05;
+  medallon.add(medDisco, medAro);
+  raiz.add(medallon);
+
+  // 6. Brazos robóticos articulados (izq y der)
+  const brazos = [];
+  [-1, 1].forEach(lado => {
+    const hombro = new THREE.Group();
+    hombro.position.set(lado * R * 0.96, -R * 0.06, R * 0.06);
+    const bolaH = esfera(R * 0.13, mMetal, 20);
+    const brSup = cilindroBisel(R * 0.085, R * 0.44, mPrin, { bisel: R * 0.025, seg: 20 });
+    brSup.rotation.z = Math.PI / 2;
+    brSup.position.x = lado * R * 0.26;
+    const codo = new THREE.Group();
+    codo.position.set(lado * R * 0.50, 0, 0);
+    const bolaC = esfera(R * 0.10, mMetal, 18);
+    const ant = cilindroBisel(R * 0.075, R * 0.42, mCla, { bisel: R * 0.02, seg: 20 });
+    ant.rotation.z = Math.PI / 2;
+    ant.position.x = lado * R * 0.22;
+    const pinza = new THREE.Group();
+    pinza.position.set(lado * R * 0.45, 0, 0);
+    const d1 = caja(R * 0.20, R * 0.05, R * 0.06, mMetal, R * 0.015);
+    d1.position.set(lado * R * 0.10, R * 0.07, 0); d1.rotation.z = lado * -0.22;
+    const d2 = caja(R * 0.20, R * 0.05, R * 0.06, mMetal, R * 0.015);
+    d2.position.set(lado * R * 0.10, -R * 0.07, 0); d2.rotation.z = lado * 0.22;
+    pinza.add(d1, d2);
+    codo.add(bolaC, ant, pinza);
+    hombro.add(bolaH, brSup, codo);
+    raiz.add(hombro);
+    brazos.push({ hombro, codo, pinza, lado });
+  });
+
+  raiz.animar = (t, cfg = {}) => {
+    const exp = cfg.expresion || 'feliz';
+    dibujarCara(exp, t, cfg.miradaX ?? 0, cfg.miradaY ?? 0);
+    haloGrupo.rotation.z = t * 0.28;
+    const pulsoHalo = 1 + 0.045 * Math.sin(t * 4.5);
+    haloGrupo.scale.set(pulsoHalo, pulsoHalo, 1);
+    const apTapa = cfg.tapa ?? 0.35;
+    tapaGrupo.position.y = R * (0.90 + apTapa * 0.32 + Math.sin(t * 2.8) * 0.03);
+    tapaGrupo.rotation.z = Math.sin(t * 1.4) * 0.05;
+    emblema.rotation.y = t * 2.2;
+    medallon.rotation.z = Math.sin(t * 2.0) * 0.08;
+
+    const modoB = cfg.brazos || 'celebrar';
+    brazos.forEach(({ hombro, codo, lado }) => {
+      const wave = Math.sin(t * 4.0 + (lado > 0 ? 0.5 : 0));
+      if (modoB === 'celebrar') {
+        hombro.rotation.set(0.15, -lado * 0.15, lado * (0.18 + wave * 0.10));
+        codo.rotation.set(0, 0, lado * (1.28 + wave * 0.12));
+      } else if (modoB === 'sostener') {
+        hombro.rotation.set(0.32, -lado * 0.52, lado * -0.46);
+        codo.rotation.set(0.28, -lado * 0.45, lado * -0.32);
+      } else if (modoB === 'empujar') {
+        hombro.rotation.set(0.22, -lado * 0.25, lado * (-0.55 + wave * 0.08));
+        codo.rotation.set(0.15, 0, lado * -0.45);
+      } else {
+        hombro.rotation.set(0, 0, lado * (-0.28 + wave * 0.06));
+        codo.rotation.set(0, 0, lado * (-0.35 + wave * 0.08));
+      }
+    });
+  };
+  raiz.animar(0);
+  Object.assign(raiz.userData, { aroGrupo, haloGrupo, tapaGrupo, emblema, brazos });
+  return raiz;
+}
+
+// panelCruces({ancho, alto, paso, brazo, color, colorSec, fondo, opacidad}) → fondo/suelo 3D con cruces '+' detrás del 3D
+function panelCruces(op = {}) {
+  const w = op.ancho ?? 24, h = op.alto ?? 24;
+  const tx = textura2d(1024, 1024, (gg, cw, ch) => {
+    gg.fillStyle = op.fondo || '#f6f3eb';
+    gg.fillRect(0, 0, cw, ch);
+    const n = op.celdas ?? 8;
+    const paso = cw / n;
+    const brazo = op.brazo ?? 10;
+    gg.lineWidth = op.grosor ?? 3.2;
+    gg.lineCap = 'round';
+    for (let r = 0; r <= n; r++) {
+      for (let c = 0; c <= n; c++) {
+        const x = c * paso, y = r * paso;
+        gg.strokeStyle = ((r + c) % 3 === 0) ? (op.colorSec || '#8b5cf6') : (op.color || '#16a34a');
+        gg.globalAlpha = op.opacidad ?? 0.42;
+        gg.beginPath();
+        gg.moveTo(x - brazo, y); gg.lineTo(x + brazo, y);
+        gg.moveTo(x, y - brazo); gg.lineTo(x, y + brazo);
+        gg.stroke();
+      }
+    }
+  });
+  tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+  tx.repeat.set(op.repetirX ?? 3, op.repetirY ?? 3);
+  const m = new THREE.MeshBasicMaterial({ map: tx, transparent: !!op.transparente, opacity: op.alfa ?? 1, depthWrite: !op.transparente });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+  mesh.receiveShadow = false; mesh.castShadow = false;
+  mesh.userData.sinAO = true;
+  return mesh;
+}
+
+// tuboConico(curva, radioFn, segLargo, segRad, m) → malla orgánica 100 % lisa y continua de radio variable
+function tuboConico(curva3d, radioFn, segLargo = 28, segRad = 20, m = null) {
+  const frames = curva3d.computeFrenetFrames(segLargo, false);
+  const pos = [], uvs = [], idx = [];
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= segLargo; i++) {
+    const u_ = i / segLargo;
+    curva3d.getPointAt(u_, p);
+    const rad = radioFn(u_);
+    const rx = Array.isArray(rad) ? rad[0] : rad;
+    const ry = Array.isArray(rad) ? rad[1] : rad;
+    n.copy(frames.normals[i]);
+    b.copy(frames.binormals[i]);
+    for (let j = 0; j <= segRad; j++) {
+      const th = (j / segRad) * Math.PI * 2;
+      const cs = Math.cos(th), sn = Math.sin(th);
+      v.copy(p).addScaledVector(n, cs * rx).addScaledVector(b, sn * ry);
+      pos.push(v.x, v.y, v.z);
+      uvs.push(j / segRad, u_);
+    }
+  }
+  const stride = segRad + 1;
+  for (let i = 0; i < segLargo; i++) {
+    for (let j = 0; j < segRad; j++) {
+      const a = i * stride + j, b_ = (i + 1) * stride + j, c = (i + 1) * stride + j + 1, d = i * stride + j + 1;
+      idx.push(a, b_, d, b_, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return malla(geo, m || mat.mate());
+}
+
+// mascotaYacuruna({colorPiel, colorVientre, colorAcento, colorOro, escala})
+// → Delfín rosado amazónico (Boto) masculino estilo Yacuruna-Tech 3D esculpido con malla continua y lip-sync.
+function mascotaYacuruna(op = {}) {
+  const S = op.escala ?? 1.0;
+  // Paleta coral-perlado noble de delfín rosado macho adulto del Amazonas + Yacuruna Tech
+  const colPiel = op.colorPiel || '#d8829a';
+  const colLomo = op.colorLomo || '#bd627e';
+  const colVientre = op.colorVientre || '#f5dfe7';
+  const colTraje = op.colorTraje || '#0f1c29';
+  const colTraje2 = op.colorTrajeSec || '#1c3042';
+  const colAcento = op.colorAcento || '#14b8a6';
+  const colNeon = op.colorNeon || '#2dd4bf';
+  const colOro = op.colorOro || '#f59e0b';
+
+  const raiz = new THREE.Group();
+
+  const mPiel = mat.brillante(colPiel, { roughness: 0.34, clearcoat: 0.38, clearcoatRoughness: 0.28 });
+  const mLomo = mat.brillante(colLomo, { roughness: 0.36, clearcoat: 0.35 });
+  const mVientre = mat.plastico(colVientre, { roughness: 0.44, clearcoat: 0.22 });
+  const mTraje = mat.brillante(colTraje, { roughness: 0.28, clearcoat: 0.72 });
+  const mTraje2 = mat.cepillado(colTraje2, { metalness: 0.55, roughness: 0.30 });
+  const mOro = mat.metal(colOro, { roughness: 0.22, metalness: 0.90 });
+  const mNeon = mat.luz(colNeon, 2.7);
+  const mCeja = mat.mate('#3c182a', { roughness: 0.52 });
+  const mBocaInt = mat.mate('#2d0d1c', { roughness: 0.88 });
+  const mLengua = mat.plastico('#e86892', { roughness: 0.38 });
+
+  // 1. Halo Amazónico-Tech (anillo geométrico oro + turquesa bioluminiscente detrás)
+  const haloGrupo = new THREE.Group();
+  haloGrupo.position.set(0, 0.14, -0.52);
+  const aroExt = toro(1.18, 0.016, mOro);
+  aroExt.castShadow = false;
+  const aroInt = new THREE.Group();
+  const aroTurq = toro(1.00, 0.020, mNeon);
+  aroTurq.castShadow = false;
+  aroInt.add(aroTurq);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const largo = i % 2 === 0 ? 0.14 : 0.075;
+    const glifo = caja(0.026, largo, 0.018, i % 4 === 0 ? mOro : mNeon, 0.006, 2);
+    glifo.castShadow = false;
+    glifo.position.set(Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0);
+    glifo.rotation.z = a + Math.PI / 2;
+    aroInt.add(glifo);
+  }
+  haloGrupo.add(aroExt, aroInt);
+  raiz.add(haloGrupo);
+
+  const cuerpoRaiz = new THREE.Group();
+  raiz.add(cuerpoRaiz);
+
+  // 2. Torso atlético masculino en V con chaqueta Cyber-Yacuruna (cubre torso con elegancia!)
+  const torso = new THREE.Group();
+  torso.position.set(0, -0.26, 0);
+  cuerpoRaiz.add(torso);
+
+  // Cuerpo interno estilizado en V (hombros firmes, cintura esbelta -> transición limpia a cola)
+  const perfilTorso = [
+    [0.0, -0.44], [0.20, -0.40], [0.26, -0.18], [0.38, 0.14],
+    [0.44, 0.36], [0.36, 0.50], [0.22, 0.58], [0.0, 0.60],
+  ];
+  const chaquetaBase = torno(perfilTorso, mTraje, 36);
+  chaquetaBase.scale.set(1.06, 1.0, 0.78);
+  torso.add(chaquetaBase);
+
+  // Escote/pechera central en V (vientre perla del delfín asomando con porte masculino!)
+  const shV = new THREE.Shape();
+  shV.moveTo(-0.18, 0.48);
+  shV.lineTo(0.18, 0.48);
+  shV.lineTo(0.07, -0.08);
+  shV.lineTo(-0.07, -0.08);
+  shV.closePath();
+  const pecheraV = extruir(shV, 0.12, mVientre, 0.025);
+  pecheraV.position.set(0, 0.02, 0.27);
+  torso.add(pecheraV);
+
+  // Cuello alto cyber-Yacuruna con ribete dorado + hombreras atléticas angulares
+  const cuelloAlto = cilindroBisel(0.27, 0.18, mTraje2, { bisel: 0.03, seg: 32 });
+  cuelloAlto.scale.set(1.05, 1.0, 0.90);
+  cuelloAlto.position.set(0, 0.50, -0.02);
+  const aroCuello = toro(0.265, 0.020, mOro);
+  aroCuello.rotation.x = Math.PI / 2;
+  aroCuello.scale.set(1.06, 0.90, 1.0);
+  aroCuello.position.set(0, 0.57, -0.02);
+  torso.add(cuelloAlto, aroCuello);
+
+  [-1, 1].forEach(lado => {
+    // Solapa diagonal dorada + línea turquesa formando una V atlética en el pecho
+    const ribeteV = caja(0.035, 0.54, 0.06, mOro, 0.01, 2);
+    ribeteV.position.set(lado * 0.16, 0.22, 0.31);
+    ribeteV.rotation.z = -lado * 0.22;
+    const neonV = caja(0.022, 0.48, 0.05, mNeon, 0.008, 2);
+    neonV.position.set(lado * 0.21, 0.22, 0.30);
+    neonV.rotation.z = -lado * 0.22;
+    // Hombrera estructurada masculina
+    const hombrera = caja(0.30, 0.15, 0.36, mTraje2, 0.045, 3);
+    hombrera.position.set(lado * 0.44, 0.40, 0.0);
+    hombrera.rotation.z = -lado * 0.26;
+    const filoH = caja(0.27, 0.028, 0.37, mOro, 0.008, 2);
+    filoH.position.set(lado * 0.44, 0.46, 0.0);
+    filoH.rotation.z = -lado * 0.26;
+    torso.add(ribeteV, neonV, hombrera, filoH);
+  });
+
+  // Cinturón táctico dorado-oscuro en la cintura
+  const cinto = cilindroBisel(0.295, 0.11, mTraje2, { bisel: 0.025, seg: 32 });
+  cinto.scale.set(1.04, 1.0, 0.80);
+  cinto.position.set(0, -0.15, 0);
+  const hebilla = caja(0.16, 0.12, 0.08, mOro, 0.022, 3);
+  hebilla.position.set(0, -0.15, 0.24);
+  torso.add(cinto, hebilla);
+
+  // Medallón pectoral hexagonal Yacuruna (pulsa con la voz!)
+  const placaPecho = cilindroBisel(0.125, 0.055, mOro, { bisel: 0.014, seg: 6 });
+  placaPecho.rotation.x = Math.PI / 2;
+  placaPecho.position.set(0, 0.23, 0.34);
+  const mCorePecho = mat.luz(colNeon, 2.7);
+  const corePecho = cilindroBisel(0.082, 0.068, mCorePecho, { bisel: 0.010, seg: 6 });
+  corePecho.rotation.x = Math.PI / 2;
+  corePecho.position.set(0, 0.23, 0.345);
+  torso.add(placaPecho, corePecho);
+
+  // 3. Cola de delfín 100 % LISA Y CONTINUA (tuboConico, cero bolitas!)
+  const colaGrupo = new THREE.Group();
+  colaGrupo.position.set(0, -0.32, -0.02);
+  const curvaCola = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, 0.08, 0.0),
+    new THREE.Vector3(0.12, -0.26, -0.10),
+    new THREE.Vector3(0.46, -0.32, -0.18),
+    new THREE.Vector3(0.80, -0.06, -0.16),
+    new THREE.Vector3(0.92, 0.14, -0.14),
+  ]);
+  const mallaCola = tuboConico(curvaCola, u_ => [mezcla(0.24, 0.062, Math.pow(u_, 0.85)), mezcla(0.20, 0.052, Math.pow(u_, 0.85))], 32, 22, mPiel);
+  colaGrupo.add(mallaCola);
+
+  // Anillo dorado-turquesa elegante en la base de la aleta caudal
+  const aroCola = toro(0.075, 0.016, mOro);
+  aroCola.position.set(0.86, 0.05, -0.15);
+  aroCola.rotation.set(0.3, 0.4, 0.85);
+  colaGrupo.add(aroCola);
+
+  // Aleta caudal bilobulada elegante (curvas suaves estilizadas de delfín)
+  const aletaCaudal = new THREE.Group();
+  aletaCaudal.position.set(0.92, 0.14, -0.14);
+  aletaCaudal.rotation.set(0.18, -0.32, -0.52);
+  [-1, 1].forEach(s => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0);
+    sh.bezierCurveTo(0.10, s * 0.16, 0.28, s * 0.34, 0.40, s * 0.32);
+    sh.bezierCurveTo(0.32, s * 0.18, 0.24, s * 0.06, 0.12, 0);
+    sh.closePath();
+    const lob = extruir(sh, 0.04, mLomo, 0.016);
+    aletaCaudal.add(lob);
+  });
+  colaGrupo.add(aletaCaudal);
+  torso.add(colaGrupo);
+
+  // Aleta dorsal aerodinámica detrás de la espalda
+  const shDorsal = new THREE.Shape();
+  shDorsal.moveTo(0, 0);
+  shDorsal.bezierCurveTo(-0.04, 0.22, -0.18, 0.38, -0.38, 0.40);
+  shDorsal.bezierCurveTo(-0.26, 0.22, -0.24, 0.10, -0.26, 0);
+  shDorsal.closePath();
+  const dorsal = extruir(shDorsal, 0.055, mLomo, 0.016);
+  dorsal.rotation.y = Math.PI / 2;
+  dorsal.position.set(0, 0.18, -0.32);
+  torso.add(dorsal);
+
+  // 4. Aletas pectorales orgánicas estilizadas (curvas, naturales, con brazalete cyber-dorado)
+  const brazos = [];
+  [-1, 1].forEach(lado => {
+    const hombro = new THREE.Group();
+    hombro.position.set(lado * 0.44, 0.30, 0.04);
+    const bolaH = esfera(0.105, mPiel, 18);
+    const shAleta = new THREE.Shape();
+    shAleta.moveTo(0, 0.075);
+    shAleta.bezierCurveTo(lado * 0.20, 0.10, lado * 0.42, 0.02, lado * 0.50, -0.12);
+    shAleta.bezierCurveTo(lado * 0.44, -0.17, lado * 0.24, -0.12, 0, -0.065);
+    shAleta.closePath();
+    const aleta = extruir(shAleta, 0.065, mPiel, 0.022);
+    aleta.position.set(lado * 0.05, 0, 0);
+    const braz = cilindroBisel(0.078, 0.10, mTraje, { bisel: 0.014, seg: 20 });
+    braz.rotation.z = Math.PI / 2 + lado * 0.18;
+    braz.position.set(lado * 0.20, -0.01, 0);
+    const brazNeon = toro(0.080, 0.013, mNeon);
+    brazNeon.rotation.y = Math.PI / 2;
+    brazNeon.rotation.x = lado * 0.18;
+    brazNeon.position.set(lado * 0.20, -0.01, 0);
+    const brazOro = toro(0.079, 0.011, mOro);
+    brazOro.rotation.y = Math.PI / 2;
+    brazOro.rotation.x = lado * 0.18;
+    brazOro.position.set(lado * 0.15, 0.0, 0);
+    hombro.add(bolaH, aleta, braz, brazNeon, brazOro);
+    torso.add(hombro);
+    brazos.push({ hombro, lado });
+  });
+
+  // 5. Cabeza aerodinámica continua de Delfín Rosado Amazónico masculino + hocico real de Boto + corona Yacuruna
+  const cabeza = new THREE.Group();
+  cabeza.position.set(0, 0.52, 0.02);
+  cuerpoRaiz.add(cabeza);
+
+  // Cráneo + melón esculpidos en UNA sola malla orgánica suave (sin bolas pegadas ni chichones!)
+  const geoCraneo = new THREE.SphereGeometry(0.42, 42, 32);
+  const pCr = geoCraneo.attributes.position;
+  for (let i = 0; i < pCr.count; i++) {
+    let x = pCr.getX(i), y = pCr.getY(i), z = pCr.getZ(i);
+    // Perfil estilizado de delfín amazónico: más estrecho lateralmente, melón frontal suave arriba, nuca fluida
+    x *= 0.88;
+    y *= 0.90;
+    z *= 1.06;
+    if (z > 0 && y > -0.04) {
+      // Prominencia suave del melón (frente del boto amazónico)
+      const fMelon = Math.exp(-((y - 0.14) * (y - 0.14)) / 0.045) * Math.exp(-(x * x) / 0.09);
+      z += fMelon * 0.14;
+      y += fMelon * 0.04;
+    }
+    if (y < -0.06 && z > 0) {
+      // Suavizar quijada hacia el nacimiento del hocico
+      x *= 0.92;
+    }
+    pCr.setXYZ(i, x, y, z);
+  }
+  geoCraneo.computeVertexNormals();
+  const craneo = malla(geoCraneo, mPiel);
+  craneo.position.set(0, 0.13, -0.02);
+  cabeza.add(craneo);
+
+  // Garganta / quijada inferior clara integrada suavemente
+  const garganta = esfera(0.27, mVientre, 28);
+  garganta.scale.set(0.92, 0.58, 0.95);
+  garganta.position.set(0, -0.05, 0.08);
+  cabeza.add(garganta);
+
+  // Hocico / Pico superior real de Delfín Amazónico (LatheGeometry 100 % sólido, largo y estilizado!)
+  const picoSup = new THREE.Group();
+  picoSup.position.set(0, 0.015, 0.34);
+  const perfilPicoSup = [
+    [0.0, 0.0], [0.165, 0.02], [0.150, 0.12], [0.118, 0.25],
+    [0.086, 0.37], [0.060, 0.45], [0.032, 0.49], [0.0, 0.50],
+  ];
+  const mallaPicoSup = torno(perfilPicoSup, mPiel, 32);
+  mallaPicoSup.rotation.x = Math.PI / 2 + 0.05;
+  mallaPicoSup.scale.set(1.04, 1.0, 0.56);
+  // Pequeña línea clara bajo el labio superior
+  const labioSup = torno([[0.0, 0.04], [0.12, 0.06], [0.09, 0.24], [0.052, 0.41], [0.0, 0.44]], mat.brillante('#fff8fa', { roughness: 0.22 }), 24);
+  labioSup.rotation.x = Math.PI / 2 + 0.05;
+  labioSup.scale.set(0.92, 1.0, 0.22);
+  labioSup.position.set(0, -0.022, 0.0);
+  picoSup.add(mallaPicoSup, labioSup);
+  cabeza.add(picoSup);
+
+  // Cavidad bucal profunda (DENTRO de la cabeza, nunca sobresaliendo hacia fuera!)
+  const bocaCav = esfera(0.11, mBocaInt, 18);
+  bocaCav.scale.set(1.02, 0.55, 1.10);
+  bocaCav.position.set(0, -0.032, 0.34);
+  cabeza.add(bocaCav);
+
+  // Mandíbula inferior estilizada y articulada (LatheGeometry sólida que pivota limpiamente al hablar!)
+  const mandibula = new THREE.Group();
+  mandibula.position.set(0, -0.035, 0.32);
+  const perfilPicoInf = [
+    [0.0, 0.0], [0.145, 0.02], [0.132, 0.12], [0.102, 0.25],
+    [0.072, 0.37], [0.046, 0.44], [0.0, 0.46],
+  ];
+  const mallaPicoInf = torno(perfilPicoInf, mVientre, 28);
+  mallaPicoInf.rotation.x = Math.PI / 2 - 0.02;
+  mallaPicoInf.scale.set(0.98, 1.0, 0.48);
+  mallaPicoInf.position.set(0, -0.012, 0.0);
+  const lengua = esfera(0.058, mLengua, 16);
+  lengua.scale.set(0.92, 0.32, 1.65);
+  lengua.position.set(0, 0.008, 0.18);
+  mandibula.add(mallaPicoInf, lengua);
+  cabeza.add(mandibula);
+
+  // Ojos masculinos carismáticos 3D bien integrados al frente-3/4 + cejas definidas
+  const cejas = [], parpados = [];
+  const mBlanco = mat.brillante('#ffffff', { roughness: 0.10, clearcoat: 1 });
+  const mIris = mat.emisivo('#0d9488', 0.90, { color: color('#14b8a6'), roughness: 0.12 });
+  const mPupila = mat.brillante('#071018', { roughness: 0.05 });
+  const mBrillo = mat.luz('#ffffff', 2.4);
+
+  [-1, 1].forEach(lado => {
+    const ojoG = new THREE.Group();
+    ojoG.position.set(lado * 0.19, 0.145, 0.362);
+    ojoG.rotation.y = lado * 0.24;
+    const globo = esfera(0.074, mBlanco, 24);
+    globo.scale.set(1.04, 0.92, 0.78);
+    const iris = esfera(0.046, mIris, 20);
+    iris.scale.set(0.96, 0.96, 0.50);
+    iris.position.set(0, 0, 0.048);
+    const pupila = esfera(0.026, mPupila, 16);
+    pupila.scale.set(0.95, 0.95, 0.46);
+    pupila.position.set(0, 0, 0.060);
+    const br1 = esfera(0.012, mBrillo, 10);
+    br1.position.set(-0.017, 0.020, 0.070);
+
+    const parpado = malla(
+      new THREE.SphereGeometry(0.080, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      mPiel
+    );
+    parpado.scale.set(1.06, 0.94, 0.84);
+    parpado.rotation.x = -0.58;
+    ojoG.add(globo, iris, pupila, br1, parpado);
+    cabeza.add(ojoG);
+    parpados.push(parpado);
+
+    // Ceja masculina firme y totalmente visible sobre el arco ocular
+    const ceja = caja(0.148, 0.036, 0.046, mCeja, 0.015, 3);
+    ceja.position.set(lado * 0.195, 0.232, 0.408);
+    ceja.rotation.set(0.08, lado * 0.24, -lado * 0.17);
+    cabeza.add(ceja);
+    cejas.push({ mesh: ceja, lado });
+  });
+
+  // Corona / Diadema Yacuruna esculpida en V (oro cepillado + gema romboidal jade turquesa + visor fino)
+  const corona = new THREE.Group();
+  corona.position.set(0, 0.32, 0.04);
+  const bandaC = toro(0.325, 0.026, mTraje);
+  bandaC.rotation.x = Math.PI / 2 + 0.18;
+  bandaC.scale.set(0.94, 1.10, 1.0);
+  const ribeteC = toro(0.332, 0.013, mOro);
+  ribeteC.rotation.x = Math.PI / 2 + 0.18;
+  ribeteC.position.y = 0.018;
+  ribeteC.scale.set(0.94, 1.10, 1.0);
+  corona.add(bandaC, ribeteC);
+
+  const shCorona = new THREE.Shape();
+  shCorona.moveTo(-0.28, 0.0);
+  shCorona.quadraticCurveTo(-0.15, 0.05, 0, 0.29);
+  shCorona.quadraticCurveTo(0.15, 0.05, 0.28, 0.0);
+  shCorona.quadraticCurveTo(0.13, 0.01, 0, 0.09);
+  shCorona.quadraticCurveTo(-0.13, 0.01, -0.28, 0.0);
+  shCorona.closePath();
+  const diademaV = extruir(shCorona, 0.038, mOro, 0.011);
+  diademaV.position.set(0, 0.01, 0.335);
+  diademaV.rotation.x = -0.22;
+  const gema = caja(0.094, 0.094, 0.050, mNeon, 0.014, 2);
+  gema.position.set(0, 0.16, 0.330);
+  gema.rotation.set(-0.22, 0, Math.PI / 4);
+  corona.add(diademaV, gema);
+
+  // Visor holográfico circular fino sobre el ojo derecho
+  const aroVisor = toro(0.100, 0.008, mNeon, Math.PI * 1.5);
+  aroVisor.position.set(0.205, -0.175, 0.408);
+  aroVisor.rotation.set(0, 0.24, -0.4);
+  const lenteVisor = new THREE.Mesh(
+    new THREE.CircleGeometry(0.094, 24),
+    new THREE.MeshBasicMaterial({ color: color('#2dd4bf'), transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+  );
+  lenteVisor.position.set(0.205, -0.175, 0.408);
+  lenteVisor.rotation.y = 0.24;
+  corona.add(aroVisor, lenteVisor);
+  cabeza.add(corona);
+
+  raiz.scale.setScalar(S);
+
+  function calcularHabla(t, palabras) {
+    if (!palabras || !palabras.length) return 0;
+    for (let i = 0; i < palabras.length; i++) {
+      const p = palabras[i];
+      const s = p.start ?? p.inicio ?? 0;
+      const e = p.end ?? p.fin ?? s;
+      if (t >= s - 0.02 && t <= e + 0.02) {
+        const u_ = limitar((t - s) / Math.max(0.08, e - s));
+        const envolvente = Math.sin(u_ * Math.PI);
+        const silaba = 0.55 + 0.45 * Math.abs(Math.sin(t * 21.5 + i * 1.7));
+        return limitar(envolvente * silaba * 1.15);
+      }
+    }
+    return 0;
+  }
+
+  raiz.animar = (t, cfg = {}) => {
+    const exp = cfg.expresion || 'hablar';
+    const habla = cfg.habla !== undefined ? limitar(cfg.habla) : calcularHabla(t, cfg.palabras);
+
+    aroExt.rotation.z = -t * 0.22;
+    aroInt.rotation.z = t * 0.34;
+    const pulso = 1 + 0.032 * Math.sin(t * 4.2) + habla * 0.038;
+    haloGrupo.scale.set(pulso, pulso, 1);
+    mCorePecho.color.copy(hdr(colNeon, 2.3 + habla * 2.2));
+
+    // Pose 3/4 masculina segura (-0.34 rad ≈ -20°) para lucir perfil del hocico y cola curva!
+    const giroBase = cfg.giroY ?? -0.34;
+    cuerpoRaiz.position.y = Math.sin(t * 2.6) * 0.05;
+    cuerpoRaiz.rotation.y = giroBase + Math.sin(t * 1.35) * 0.07;
+    cuerpoRaiz.rotation.z = Math.sin(t * 1.8) * 0.03;
+
+    // Aleta caudal ondeando con fluidez acuática
+    colaGrupo.rotation.y = Math.sin(t * 3.6) * 0.12;
+    aletaCaudal.rotation.y = -0.32 + Math.sin(t * 3.6 - 0.6) * 0.22;
+
+    // Cabeza mirando al espectador con leve inclinación carismática mientras habla
+    cabeza.rotation.x = -0.02 + habla * 0.06 + Math.sin(t * 2.1) * 0.025;
+    cabeza.rotation.y = 0.12 + Math.sin(t * 1.7) * 0.06 + (cfg.miradaX ?? 0) * 0.18;
+    cabeza.rotation.z = Math.sin(t * 2.5) * 0.03;
+
+    // Lip-sync limpio en la mandíbula inferior
+    mandibula.rotation.x = 0.02 + habla * 0.28 + (exp === 'sorpresa' ? 0.18 : 0);
+
+    // Parpadeo natural cada 3.1 s manteniendo párpado ligeramente rasgado en reposo
+    const cicloParp = t % 3.1;
+    const pCierre = cicloParp > 2.94 ? Math.sin(((cicloParp - 2.94) / 0.16) * Math.PI) : 0;
+    const baseParp = exp === 'sorpresa' ? -0.92 : -0.60;
+    parpados.forEach(p => { p.rotation.x = mezcla(baseParp, 0.12, pCierre); });
+
+    cejas.forEach(({ mesh, lado }) => {
+      if (exp === 'esfuerzo') {
+        mesh.position.y = 0.220;
+        mesh.rotation.z = -lado * 0.28;
+      } else if (exp === 'sorpresa' || exp === 'feliz') {
+        mesh.position.y = 0.246;
+        mesh.rotation.z = lado * 0.06;
+      } else if (exp === 'enfoque') {
+        mesh.position.y = 0.224;
+        mesh.rotation.z = -lado * 0.22;
+      } else {
+        mesh.position.y = 0.232 + habla * 0.012;
+        mesh.rotation.z = -lado * 0.15 + Math.sin(t * 3.0) * 0.035;
+      }
+    });
+
+    // Pose asimétrica natural y masculina de aletas pectorales (cero postura en T!)
+    const modoB = cfg.brazos || 'hablar';
+    brazos.forEach(({ hombro, lado }) => {
+      const wv = Math.sin(t * 4.8 + (lado > 0 ? 0.9 : 0));
+      if (modoB === 'celebrar') {
+        hombro.rotation.set(0.18, -lado * 0.20, lado * (0.55 + wv * 0.14));
+      } else if (modoB === 'sostener') {
+        hombro.rotation.set(0.45, -lado * 0.62, lado * -0.22);
+      } else if (modoB === 'senalar') {
+        if (lado > 0) hombro.rotation.set(0.35, -0.42, -0.68 + wv * 0.08);
+        else hombro.rotation.set(0.08, 0.18, 0.42 + wv * 0.05);
+      } else {
+        // 'hablar': brazo derecho gesticula adelante con energía, izquierdo relajado con aplomo
+        if (lado > 0) hombro.rotation.set(0.32 + habla * 0.20, -0.42, -0.28 + (0.14 + habla * 0.22) * wv);
+        else hombro.rotation.set(0.12, 0.22, 0.44 + wv * 0.07);
+      }
+    });
+  };
+
+  raiz.animar(0);
+  Object.assign(raiz.userData, { haloGrupo, cuerpoRaiz, torso, cabeza, mandibula, brazos, colaGrupo });
+  return raiz;
+}
+
+// moduloHardware('gpu'|'ram'|'ssd', op) → hardware 3D detallado con radiografía y slots iluminables
+function moduloHardware(tipo = 'gpu', op = {}) {
+  const gq = new THREE.Group();
+  const colLed = op.colorLed || '#22c55e';
+  const colActivo = op.colorActivo || '#a855f7';
+  const mOsc = mat.brillante('#171a24', { roughness: 0.28, clearcoat: 0.72 });
+  const mChasis = mat.cepillado('#8e97a8', { metalness: 0.68, roughness: 0.30 });
+  const mMetalClaro = mat.cepillado('#c6cdd9', { metalness: 0.75, roughness: 0.24 });
+  const mPcb = mat.plastico('#243832', { roughness: 0.48, clearcoat: 0.24 });
+  const mOro = mat.metal('#f0c24f', { roughness: 0.22 });
+  const mCobre = mat.cepillado('#ee843c', { metalness: 0.78, roughness: 0.24 });
+  const mLed = mat.luz(colLed, 2.5);
+
+  function crearPedestal(w, h, d, etiqueta) {
+    const p = new THREE.Group();
+    const base_ = caja(w, h, d, mOsc, 0.03, 3);
+    base_.position.y = h / 2;
+    const barraLed = caja(w * 0.94, 0.022, d * 0.84, mLed, 0.006, 2);
+    barraLed.position.y = h + 0.008;
+    const tx = textura2d(512, 128, (gg, cw, ch) => {
+      gg.fillStyle = '#0e1017';
+      gg.fillRect(0, 0, cw, ch);
+      gg.fillStyle = '#ffffff';
+      gg.font = '800 58px Inter';
+      gg.textAlign = 'center'; gg.textBaseline = 'middle';
+      gg.fillText(etiqueta, cw / 2, ch / 2 + 2);
+    });
+    const rot = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.90, h * 0.72),
+      new THREE.MeshBasicMaterial({ map: tx })
+    );
+    rot.position.set(0, h / 2, d / 2 + 0.003);
+    p.add(base_, barraLed, rot);
+    return p;
+  }
+
+  const slots = [];
+  const slotsMats = [];
+
+  if (tipo === 'gpu') {
+    const ped = crearPedestal(2.25, 0.32, 0.58, op.etiqueta || 'GRÁFICA · 8 GB');
+    gq.add(ped);
+
+    // Conector PCIe dorado + bracket lateral metálico
+    const pcie = caja(1.05, 0.11, 0.05, mOro, 0.01);
+    pcie.position.set(-0.1, 0.38, 0);
+    const bracket = caja(0.08, 1.38, 0.36, mChasis, 0.015);
+    bracket.position.set(-1.14, 1.04, 0.02);
+    gq.add(pcie, bracket);
+
+    // Placa PCB interna con trazas + chip GPU + 8 módulos VRAM
+    const txPcb = textura2d(1024, 512, (gg, cw, ch) => {
+      gg.fillStyle = '#253833';
+      gg.fillRect(0, 0, cw, ch);
+      gg.strokeStyle = 'rgba(130, 215, 165, 0.38)';
+      gg.lineWidth = 3;
+      for (let i = 0; i < 20; i++) {
+        const y = 38 + i * 22;
+        gg.beginPath(); gg.moveTo(40, y); gg.lineTo(cw - 40, y); gg.stroke();
+      }
+      gg.strokeStyle = 'rgba(220, 235, 228, 0.25)';
+      gg.lineWidth = 2;
+      for (let j = 0; j < 10; j++) {
+        const x = 660 + j * 28;
+        gg.beginPath(); gg.moveTo(x, 70); gg.lineTo(x, 440); gg.stroke();
+      }
+      gg.fillStyle = 'rgba(235, 245, 240, 0.65)';
+      gg.font = '700 26px Inter';
+      gg.fillText('VRAM · 8 GB GDDR6', 650, 120);
+      gg.fillText('PCIe 4.0 x16', 650, 415);
+    });
+    const pcb = caja(2.08, 1.06, 0.08, mat.plastico('#2a403a', { map: txPcb, roughness: 0.42 }), 0.02);
+    pcb.position.set(0, 0.96, -0.02);
+    gq.add(pcb);
+
+    // Chip GPU central
+    const chipMarco = caja(0.38, 0.38, 0.085, mMetalClaro, 0.02);
+    chipMarco.position.set(-0.10, 0.96, 0.03);
+    const chipCore = caja(0.22, 0.22, 0.10, mat.metal('#2a303d', { roughness: 0.14 }), 0.01);
+    chipCore.position.set(-0.10, 0.96, 0.035);
+    gq.add(chipMarco, chipCore);
+
+    // 8 módulos VRAM en herradura alrededor del chip central
+    const posVram = [
+      [-0.44, 1.24], [-0.10, 1.30], [0.24, 1.24],
+      [-0.46, 0.96], [0.26, 0.96],
+      [-0.44, 0.68], [-0.10, 0.62], [0.24, 0.68],
+    ];
+    posVram.forEach(([vx, vy]) => {
+      const sm = mat.brillante('#3a4052', { roughness: 0.26, emissive: color(colActivo), emissiveIntensity: 0 });
+      const chip = caja(0.165, 0.165, 0.08, sm, 0.018, 2);
+      chip.position.set(vx, vy, 0.045);
+      gq.add(chip);
+      slots.push(chip);
+      slotsMats.push(sm);
+    });
+
+    // Bloque disipador compacto (sube limpiamente sobre la PCB cuando se abre la radiografía)
+    const disipador = new THREE.Group();
+    disipador.position.set(0, 0.96, 0.06);
+    const bloqueAl = caja(2.04, 0.56, 0.12, mChasis, 0.03);
+    const nucleoCu = caja(0.46, 0.42, 0.16, mCobre, 0.025);
+    nucleoCu.position.set(-0.10, 0, 0.03);
+    const aletaGeo = new RoundedBoxGeometry(0.024, 0.52, 0.15, 1, 0.004);
+    const aletas = instancias(aletaGeo, mMetalClaro, 30, (i, o) => {
+      o.pos = [-0.94 + i * 0.065, 0, 0.01];
+    });
+    disipador.add(bloqueAl, nucleoCu, aletas);
+    gq.add(disipador);
+
+    // Carcasa frontal dual-fan (chasis gris titanio claro + biseles metálicos + 9 aspas bien legibles)
+    const carcasa = new THREE.Group();
+    carcasa.position.set(0, 0.96, 0.18);
+    const frente = caja(2.14, 1.08, 0.18, mMetalClaro, 0.06, 4);
+    const biselGris = caja(2.04, 0.98, 0.195, mChasis, 0.05, 3);
+    const tiraTop = caja(1.60, 0.024, 0.04, mLed, 0.006, 2);
+    tiraTop.position.set(0, 0.54, 0.02);
+    carcasa.add(frente, biselGris, tiraTop);
+
+    const fans = [];
+    [-0.50, 0.50].forEach(fx => {
+      const pozo = cilindroBisel(0.42, 0.12, mat.brillante('#1b1f2a', { roughness: 0.35 }), { bisel: 0.02, seg: 36 });
+      pozo.rotation.x = Math.PI / 2;
+      pozo.position.set(fx, 0, 0.06);
+      const aroExt = toro(0.425, 0.014, mMetalClaro);
+      aroExt.position.set(fx, 0, 0.112);
+      const aroF = toro(0.40, 0.014, mLed);
+      aroF.position.set(fx, 0, 0.116);
+      const hub = new THREE.Group();
+      hub.position.set(fx, 0, 0.105);
+      const centro = cilindroBisel(0.115, 0.06, mMetalClaro, { bisel: 0.015, seg: 24 });
+      centro.rotation.x = Math.PI / 2;
+      hub.add(centro);
+      for (let b = 0; b < 9; b++) {
+        const ang = (b / 9) * Math.PI * 2;
+        const aspa = caja(0.28, 0.08, 0.02, mat.plastico('#5b6476', { roughness: 0.30, clearcoat: 0.45 }), 0.006, 2);
+        aspa.position.set(Math.cos(ang) * 0.21, Math.sin(ang) * 0.21, 0);
+        aspa.rotation.set(0.32, 0, ang + 0.25);
+        hub.add(aspa);
+      }
+      carcasa.add(pozo, aroExt, aroF, hub);
+      fans.push(hub);
+    });
+    gq.add(carcasa);
+
+    gq.animar = (t, cfg = {}) => {
+      const abrir = limitar(cfg.abrir ?? 0);
+      const vel = cfg.velFan ?? 7.5;
+      fans.forEach((f, idx) => { f.rotation.z = t * vel * (idx === 0 ? 1 : -1); });
+      disipador.position.y = 0.96 + abrir * 0.84;
+      disipador.position.z = 0.06 - abrir * 0.04;
+      carcasa.position.y = 0.96 + abrir * 1.48;
+      carcasa.position.z = 0.18 + abrir * 0.12;
+      carcasa.scale.setScalar(Math.max(0.001, 1 - abrir * 0.42));
+      carcasa.visible = abrir < 0.88;
+      if (cfg.colorLed) mLed.color.copy(hdr(cfg.colorLed, 2.4));
+      const llenos = cfg.vramLlenos ?? 0;
+      slotsMats.forEach((sm, i) => {
+        const p = limitar(llenos - i);
+        sm.emissiveIntensity = p * 2.4;
+        sm.color.copy(color('#3a4052').lerp(color(cfg.colorActivo || colActivo), p));
+        slots[i].scale.setScalar(1 + Math.sin(p * Math.PI) * 0.24);
+      });
+    };
+  } else if (tipo === 'ram') {
+    const ped = crearPedestal(0.92, 0.30, 0.44, op.etiqueta || 'RAM');
+    gq.add(ped);
+    for (let c = 0; c < 3; c++) {
+      const x = (c - 1) * 0.27;
+      const stick = caja(0.22, 0.92, 0.07, mPcb, 0.015, 2);
+      stick.position.set(x, 0.78, 0);
+      const oro = caja(0.18, 0.06, 0.075, mOro, 0.006, 2);
+      oro.position.set(x, 0.34, 0);
+      gq.add(stick, oro);
+      for (let r = 0; r < 4; r++) {
+        const sm = mat.brillante('#252834', { roughness: 0.3, emissive: color(colActivo), emissiveIntensity: 0 });
+        const chip = caja(0.155, 0.155, 0.055, sm, 0.016, 2);
+        chip.position.set(x, 0.49 + r * 0.195, 0.045);
+        gq.add(chip);
+        slots.push(chip);
+        slotsMats.push(sm);
+      }
+    }
+    gq.animar = (t, cfg = {}) => {
+      if (cfg.colorLed) mLed.color.copy(hdr(cfg.colorLed, 2.8));
+      const llenos = cfg.llenos ?? 0;
+      slotsMats.forEach((sm, i) => {
+        const p = limitar(llenos - i);
+        sm.emissiveIntensity = p * 2.2;
+        sm.color.copy(color('#252834').lerp(color(cfg.colorActivo || colActivo), p));
+        slots[i].scale.setScalar(1 + Math.sin(p * Math.PI) * 0.22);
+      });
+    };
+  } else {
+    // 'ssd'
+    const ped = crearPedestal(0.92, 0.30, 0.44, op.etiqueta || 'SSD');
+    gq.add(ped);
+    const cuerpo = caja(0.84, 0.86, 0.10, mPcb, 0.03, 3);
+    cuerpo.position.set(0, 0.76, 0);
+    const marco = caja(0.88, 0.90, 0.08, mChasis, 0.035, 3);
+    marco.position.set(0, 0.76, -0.015);
+    gq.add(marco, cuerpo);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const sm = mat.brillante('#252834', { roughness: 0.3, emissive: color(colActivo), emissiveIntensity: 0 });
+        const chip = caja(0.20, 0.20, 0.06, sm, 0.02, 2);
+        chip.position.set((c - 1) * 0.24, 0.51 + r * 0.24, 0.06);
+        gq.add(chip);
+        slots.push(chip);
+        slotsMats.push(sm);
+      }
+    }
+    gq.animar = (t, cfg = {}) => {
+      if (cfg.colorLed) mLed.color.copy(hdr(cfg.colorLed, 2.8));
+      const llenos = cfg.llenos ?? 0;
+      slotsMats.forEach((sm, i) => {
+        const p = limitar(llenos - i);
+        sm.emissiveIntensity = p * 2.2;
+        sm.color.copy(color('#252834').lerp(color(cfg.colorActivo || colActivo), p));
+        slots[i].scale.setScalar(1 + Math.sin(p * Math.PI) * 0.22);
+      });
+    };
+  }
+
+  gq.slotsWorld = () => {
+    gq.updateWorldMatrix(true, true);
+    return slots.map(s => s.getWorldPosition(new THREE.Vector3()));
+  };
+  gq.animar(0);
+  return gq;
+}
+
+// cascadaBloques({origen, destinos:[{pos, tInicio, dur, arco}], color, tam}) → bloques 3D en arco parabólico
+function cascadaBloques(op = {}) {
+  const destinos = op.destinos || [];
+  const n = Math.max(1, destinos.length);
+  const tam = op.tam ?? 0.16;
+  const geo = new RoundedBoxGeometry(tam, tam, tam, 2, tam * 0.18);
+  const m = mat.brillante(op.color || '#a855f7', { emissive: color(op.color || '#9333ea'), emissiveIntensity: op.intensidad ?? 1.8, roughness: 0.2 });
+  const im = new THREE.InstancedMesh(geo, m, n);
+  im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  const rnd = azar(op.semilla ?? 19);
+  const fases = destinos.map(() => ({ rx: (rnd() - 0.5) * 6, ry: (rnd() - 0.5) * 6, dx: (rnd() - 0.5) * 0.45 }));
+
+  im.pintar = (t, origenOverride) => {
+    const orig = vec(origenOverride || op.origen || [0, 2.2, 0]);
+    for (let i = 0; i < destinos.length; i++) {
+      const d = destinos[i];
+      const u_ = (t - d.tInicio) / (d.dur || 0.42);
+      if (u_ <= 0 || u_ >= 1.02) {
+        s.set(0.0001, 0.0001, 0.0001); p.set(0, -50, 0); q.identity();
+      } else {
+        const k = ease.suave(limitar(u_));
+        const dest = vec(d.pos);
+        const arco = d.arco ?? 0.65;
+        p.lerpVectors(orig, dest, k);
+        p.y += Math.sin(k * Math.PI) * arco;
+        p.x += Math.sin(k * Math.PI) * fases[i].dx;
+        e.set(fases[i].rx * k, fases[i].ry * k, k * Math.PI * 1.4);
+        q.setFromEuler(e);
+        const sc = Math.sin(limitar(u_) * Math.PI) * 0.45 + 0.72;
+        s.set(sc, sc, sc);
+      }
+      m4.compose(p, q, s);
+      im.setMatrixAt(i, m4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  im.pintar(0);
+  escena.add(im);
+  return im;
+}
+
+// bannerCapitulo({linea1, linea2, colorCaja, tema:'oscuro'|'claro', y}) → cartel inferior de 2 líneas
+function bannerCapitulo(op = {}) {
+  const B = { ...op, p: 0, mostrar(p) { B.p = limitar(p); return B; } };
+  banners.push(B);
+  return B;
+}
+function pintarBannerCapitulo(B) {
+  if (B.p <= 0) return;
+  const k = u();
+  const oscuro = (B.tema || 'oscuro') === 'oscuro';
+  const y = (B.y ?? 0.805) * H;
+  const eIn = ease.rebote(limitar(B.p * 1.25));
+  const tam1 = (B.tam1 ?? 76) * k;
+  const tam2 = (B.tam2 ?? 70) * k;
+  g.save();
+  g.globalAlpha = limitar(B.p * 2.2);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let yActual = y;
+  if (B.linea1) {
+    g.font = `800 ${tam1}px Inter`;
+    g.letterSpacing = `${-tam1 * 0.025}px`;
+    if (oscuro) { g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 16 * k; }
+    g.fillStyle = B.color1 || (oscuro ? '#ffffff' : '#141418');
+    g.fillText(B.linea1, W / 2, yActual + (1 - eIn) * 18 * k);
+    yActual += tam1 * 1.18;
+  }
+  if (B.linea2) {
+    g.shadowColor = 'transparent';
+    g.font = `800 ${tam2}px Inter`;
+    g.letterSpacing = `${-tam2 * 0.015}px`;
+    const wTxt = g.measureText(B.linea2).width;
+    const padX = (B.padX ?? 34) * k;
+    const padY = (B.padY ?? 18) * k;
+    const bw = wTxt + padX * 2;
+    const bh = tam2 + padY * 2;
+    g.save();
+    g.translate(W / 2, yActual + (1 - eIn) * 14 * k);
+    g.scale(0.84 + 0.16 * eIn, 0.84 + 0.16 * eIn);
+    g.fillStyle = B.colorCaja || '#7c3aed';
+    g.shadowColor = 'rgba(0,0,0,0.28)'; g.shadowBlur = 20 * k; g.shadowOffsetY = 6 * k;
+    cajaRedonda(-bw / 2, -bh / 2, bw, bh, 12 * k);
+    g.fill();
+    g.shadowColor = 'transparent';
+    g.fillStyle = B.color2 || '#ffffff';
+    g.fillText(B.linea2, 0, 2 * k);
+    g.restore();
+  }
+  g.letterSpacing = '0px';
+  g.restore();
+}
+
+// ---------------------------------------------------------------------------
 //  Efectos 2D de la versión 1 (solo en CPU, donde los pases de WebGL cuestan ~5×)
 // ---------------------------------------------------------------------------
 let lienzoBrillo = null, lienzoMedio = null, lienzoCuarto = null;
@@ -2011,6 +3368,7 @@ function efectosCPU() {
 async function cargarFuentes() {
   await Promise.all(['300', '400', '500', '600', '700', '800'].map(p => document.fonts.load(`${p} 40px Inter`)));
   await document.fonts.load('40px "Archivo Black"');
+  try { await document.fonts.load('italic 600 40px "Playfair Display"'); } catch (e) { /* opcional */ }
   const buf = await (await fetch('/fuentes/ArchivoBlack.ttf')).arrayBuffer();
   fuente3d = new Font(new TTFLoader().parse(buf));
 }
@@ -2069,7 +3427,8 @@ window.cargar = async function cargar(datos) {
     texturas, superficie, pegatina, etiquetaCilindro, revelar, brilloBorde,
     texto3d, letras3d, neon, neonTexto, personaje, vapor, particulas,
     luces, luzArea, practica, suelo, sueloEspejo, sombraContacto, fondo, niebla, entorno, entornoEstudio, post,
-    rotulo, titulo, cifra, puntoPantalla,
+    rotulo, titulo, cifra, bannerCapitulo, puntoPantalla,
+    rejillaTech, crucesEditorial, panelCruces, campoCubos, placa3d, orbeMascota, mascotaYacuruna, moduloHardware, cascadaBloques,
     RoundedBoxGeometry, BufferGeometryUtils,
     get fuente3d() { return fuente3d; },
   };
@@ -2093,6 +3452,7 @@ window.captura = function captura(t, calidadJpeg = 0.92) {
   rotulos.forEach(r => { r.p = 0; });
   titulos.forEach(T => { T.p = 0; });
   cifras.forEach(C => { C.p = 0; });
+  banners.forEach(B => { B.p = 0; });
   const t0 = performance.now();
   dibujar3d(t);
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -2105,6 +3465,7 @@ window.captura = function captura(t, calidadJpeg = 0.92) {
   rotulos.forEach(pintarRotulo);
   cifras.forEach(pintarCifra);
   titulos.forEach(pintarTitulo);
+  banners.forEach(pintarBannerCapitulo);
   if (dibujar2d) { g.save(); dibujar2d(g, t); g.restore(); }
   const t2 = performance.now();
   const jpg = comp.toDataURL('image/jpeg', calidadJpeg).split(',')[1];

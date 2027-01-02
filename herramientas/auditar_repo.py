@@ -47,6 +47,7 @@ PREFIJOS_PROHIBIDOS = (
     "herramientas/sox/",
     "herramientas/ace-step/",
     "herramientas/blender_addons/BlenderGIS/",
+    "herramientas/predicas_youtube/.venv/",
     ".agents/workflows/",
     ".agents/skills/motion-3d/.trabajo/",
     ".agents/skills/motion-3d/.venv/",
@@ -102,6 +103,9 @@ EXTENSIONES_PROHIBIDAS = {
     ".pem",
     ".key",
     ".p12",
+    ".sqlite",
+    ".sqlite3",
+    ".db",
 }
 
 PATRON_SECRETOS = re.compile(
@@ -111,6 +115,7 @@ PATRON_SECRETOS = re.compile(
     r"\bsk-[A-Za-z0-9_-]{20,}\b|"
     r"\b[srp]k_(?:live|test)_[0-9A-Za-z]{20,}\b|"
     r"\bAIza[0-9A-Za-z_-]{35,}\b|"
+    r"\bGOCSPX-[0-9A-Za-z_-]{16,}\b|"
     r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b|"
     r"\bhf_[A-Za-z0-9]{25,}\b|"
     r"\bAKIA[0-9A-Z]{16}\b",
@@ -121,6 +126,17 @@ PATRON_SECRETOS = re.compile(
 def _es_archivo_env(norm: str) -> bool:
     nombre = norm.rsplit("/", 1)[-1].lower()
     return nombre == ".env" or (nombre.startswith(".env.") and not nombre.endswith(".example") and not nombre.endswith(".ejemplo"))
+
+
+def _es_archivo_privado_predicas(norm: str) -> bool:
+    nombre = norm.rsplit("/", 1)[-1].lower()
+    if nombre == "predicas_config.json":
+        return True
+    if nombre.startswith("client_secret") and nombre.endswith(".json"):
+        return True
+    if nombre.startswith("token_youtube") and nombre.endswith(".json"):
+        return True
+    return False
 
 
 def cargar_terminos_locales(root: Path = ROOT) -> list[str]:
@@ -192,7 +208,12 @@ def auditar_rutas(rutas: list[str], root: Path = ROOT, desde_staging: bool = Fal
         if norm.endswith("/"):
             errores.append(f"[SUBREPO] Directorio o submódulo embebido no permitido: {norm}")
             continue
-        if norm in ARCHIVOS_PROHIBIDOS or _es_archivo_env(norm) or any(norm.startswith(p) for p in PREFIJOS_PROHIBIDOS):
+        if (
+            norm in ARCHIVOS_PROHIBIDOS
+            or _es_archivo_env(norm)
+            or _es_archivo_privado_predicas(norm)
+            or any(norm.startswith(p) for p in PREFIJOS_PROHIBIDOS)
+        ):
             errores.append(f"[PRIVADO] Ruta prohibida en Git: {norm}")
             continue
         ext = Path(norm).suffix.lower()

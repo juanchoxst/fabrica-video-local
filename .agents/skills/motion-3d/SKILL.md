@@ -61,6 +61,7 @@ Un motion 3D «correcto» (formas lisas, aristas vivas, luz uniforme, escena vac
 - **Maqueta / ciudad / lugar** (de noche): `luces.noche` + muchas `practica` (farolas, faros), neón, ventanas emisivas, asfalto mojado (`texturas.asfalto` + `sueloEspejo` con charcos), gente y coches diminutos, lluvia, `post.maqueta` 0,6-1 + apertura 1-1,3 desde arriba, bajada de grúa a pie de calle. Ejemplo completo: `estilos/07-maqueta-nocturna`.
 - **Cómo funciona / despiece** (máquinas, aparatos): plató claro o medio (`luces.estudio` + recorte), piezas con material propio y bisel, vista explotada con entradas escalonadas, rótulos finos numerados, macro a la pieza clave con cambio de foco, chispas o vapor donde trabaje la máquina. Ejemplos completos: `estilos/04-vista-explotada` (despiece) y `estilos/03-boceto-a-objeto` (del boceto al objeto).
 - **Datos** (cifras, crecimiento): objetos que representan el dato (monedas, edificios, columnas) con material rico y luz práctica, cifras grandes con `ctx.cifra`, cámara que recorre de menos a más. Ejemplo completo: `estilos/05-datos-en-rascacielos`.
+- **Explicador dual Tech + Editorial** (IA, software, hardware, guías virales `9:16`): alterna plató oscuro tech (`ctx.rejillaTech` + `ctx.orbeMascota` + `ctx.moduloHardware` + `ctx.cascadaBloques`) con plató crema editorial (`ctx.panelCruces` + `ctx.placa3d` tarjeta y píldoras 3D), compartiendo `ctx.campoCubos` y dejando bandas limpias para subtítulos HyperFrames `tech_editorial` y banners. Ejemplo completo: `estilos/11-explicador-dual`.
 
 ## El flujo (síguelo en este orden)
 

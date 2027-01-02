@@ -20,6 +20,7 @@ FUENTES_ESTUDIO: tuple[dict[str, str], ...] = (
     {"familia": "JV_Bebas", "archivo": "BebasNeue-Regular.ttf", "peso": "400", "rol": "display"},
     {"familia": "JV_Anton", "archivo": "Anton-Regular.ttf", "peso": "400", "rol": "impacto"},
     {"familia": "JV_Playfair", "archivo": "PlayfairDisplay-Variable.ttf", "peso": "400 900", "rol": "editorial_serif"},
+    {"familia": "JV_PlayfairItalic", "archivo": "PlayfairDisplay-Italic-Variable.ttf", "peso": "400 900", "estilo": "italic", "rol": "editorial_serif_italic"},
     {"familia": "JV_Lora", "archivo": "Lora-Variable.ttf", "peso": "400 700", "rol": "lectura_serif"},
     {"familia": "JV_SpaceGrotesk", "archivo": "SpaceGrotesk-Variable.ttf", "peso": "300 700", "rol": "tecnico"},
     {"familia": "JV_Syne", "archivo": "Syne-Variable.ttf", "peso": "400 800", "rol": "vanguardia"},
@@ -219,10 +220,11 @@ def generar_font_faces(fonts_dir: Path | None = None, *, incluir_todas_si_falta_
             "Oswald-Variable.ttf",
         ):
             continue
+        estilo_css = f' font-style: {f["estilo"]};' if f.get("estilo") else ""
         reglas.append(
             f'      @font-face {{ font-family: "{f["familia"]}"; '
             f'src: url("assets/fonts/{f["archivo"]}") format("truetype"); '
-            f'font-weight: {f["peso"]}; font-display: block; }}'
+            f'font-weight: {f["peso"]};{estilo_css} font-display: block; }}'
         )
     if not reglas:
         # Fallback mínimo garantizado para dry-run o montajes sin carpeta creada aún

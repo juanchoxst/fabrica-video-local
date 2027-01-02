@@ -169,6 +169,23 @@ def buscar_python_cuda(root: Path = ROOT) -> Path | None:
     return None
 
 
+def buscar_python_predicas(root: Path = ROOT) -> Path | None:
+    """Localiza el Python ligero del pipeline de prédicas (NumPy + YouTube Data API v3)."""
+    candidatos = [
+        root / "herramientas" / "predicas_youtube" / ".venv" / "Scripts" / "python.exe",
+        Path(os.environ.get("LOCALAPPDATA", ""))
+        / "FabricaVideo"
+        / "runtime-v1"
+        / "predicas"
+        / "Scripts"
+        / "python.exe",
+    ]
+    for cand in candidatos:
+        if cand.is_file():
+            return cand
+    return None
+
+
 def asegurar_cv2_en_cli(script_file: str | Path, root: Path = ROOT) -> None:
     """Si falta cv2/numpy en el Python actual, re-ejecuta el script en vision_env."""
     try:

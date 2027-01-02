@@ -33,7 +33,7 @@
 !/recursos/catalogo_estilos/catalogo_maestro.json
 !/recursos/catalogo_estilos/mezclador.html
 
-# 10 Skills genéricas para agentes IA + Motor Three.js Motion 3D (sin binarios .mp4/.ttf ni entorno local)
+# 11 Skills genéricas para agentes IA + Motor Three.js Motion 3D (sin binarios .mp4/.ttf ni entorno local)
 !/.agents/
 !/.agents/skills/
 !/.agents/skills/audio-y-voz-pro/
@@ -52,6 +52,8 @@
 !/.agents/skills/miniaturas-youtube-ctr/SKILL.md
 !/.agents/skills/narrativa-visual-hibrida/
 !/.agents/skills/narrativa-visual-hibrida/SKILL.md
+!/.agents/skills/predicas-lote-youtube/
+!/.agents/skills/predicas-lote-youtube/SKILL.md
 !/.agents/skills/produccion-video-completa/
 !/.agents/skills/produccion-video-completa/SKILL.md
 !/.agents/skills/motion-3d/
@@ -112,6 +114,19 @@
 !/herramientas/menu_estudio.py
 !/herramientas/paralaje_nativo_25d.py
 !/herramientas/pipeline_incremental.py
+!/herramientas/predicas_lote.py
+!/herramientas/predicas_youtube/
+!/herramientas/predicas_youtube/__init__.py
+!/herramientas/predicas_youtube/biblia_titulos.py
+!/herramientas/predicas_youtube/compresor.py
+!/herramientas/predicas_youtube/config.py
+!/herramientas/predicas_youtube/db.py
+!/herramientas/predicas_youtube/detector_alabanza.py
+!/herramientas/predicas_youtube/fechas.py
+!/herramientas/predicas_youtube/predicas_config.ejemplo.json
+!/herramientas/predicas_youtube/subidor_youtube.py
+!/herramientas/predicas_youtube/whisper_parcial.py
+!/herramientas/predicas_youtube/whisper_worker.py
 !/herramientas/preparar_montaje.py
 !/herramientas/previsualizar.py
 !/herramientas/profundidad_3d.py
@@ -127,6 +142,7 @@
 # Pruebas automatizadas
 !/herramientas/test_estudio.py
 !/herramientas/test_mejoras.py
+!/herramientas/test_predicas_youtube.py
 !/herramientas/test_reencuadre_y_fixes.py
 !/herramientas/test_registro.py
 !/herramientas/test_seguridad_y_subtitulos.py
@@ -178,6 +194,7 @@
 !/herramientas/hyperframes/package.json
 !/herramientas/hyperframes/package-lock.json
 !/herramientas/hyperframes/kit_estudio/
+!/herramientas/hyperframes/kit_estudio/generar_banners_hf.py
 !/herramientas/hyperframes/kit_estudio/generar_subtitulos_hf.py
 !/herramientas/hyperframes/kit_estudio/nuevo_proyecto_hf.py
 !/herramientas/hyperframes/kit_estudio/componentes/

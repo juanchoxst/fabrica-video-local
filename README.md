@@ -17,10 +17,10 @@ Consulta el mapa completo de módulos en [`herramientas/INDICE_ARQUITECTURA.md`]
 
 | Capa | Componentes incluidos | Qué hace |
 | :--- | :--- | :--- |
-| **Agentes IA (10 Skills)** | `.agents/skills/*` + `GEMINI.md` | Guiones de alta retención, 2 STOP GATES, anti-slop, dirección de arte y flujos paso a paso |
-| **Motion 3D (Three.js)** | `.agents/skills/motion-3d/` | Render MP4 3D en código con 10 estilos de plató, bokeh, bloom, `ctx.personaje` y guardia térmica |
+| **Agentes IA (11 Skills)** | `.agents/skills/*` + `GEMINI.md` | Guiones de alta retención, 2 STOP GATES, anti-slop, dirección de arte, lote de prédicas y flujos paso a paso |
+| **Motion 3D (Three.js)** | `.agents/skills/motion-3d/` | Render MP4 3D en código con 11 estilos de plató, bokeh, bloom, `ctx.personaje` y guardia térmica |
 | **Audio & Voz (`-14 LUFS`)** | `audio_humano_pro.py`, `whisper/`, `limpieza_voz/`, `mezcla_audio/`, `qwen-tts/` | Limpieza UVR, recorte de silencios, Whisper palabra a palabra, ducking y mastering profesional |
-| **Cámara Real & Prédicas** | `reencuadre_inteligente.py`, `lote_clips.py`, `mejora-aroll/` (`limpiar_tomas_aroll.py`, `mejorar_aroll_gpu.py`, `separar_objeto_sam2.py`) | Seguidor de rostros 16:9→9:16 (YuNet CPU + FFmpeg NVENC), lote de clips, limpieza de retakes con jump-cut zoom, bokeh RVM y SAM 2.1 |
+| **Cámara Real & Prédicas** | `reencuadre_inteligente.py`, `lote_clips.py`, `predicas_lote.py` + `predicas_youtube/`, `mejora-aroll/` | Seguidor de rostros 16:9→9:16 (YuNet CPU + NVENC), lote de clips, pipeline masivo OBS → YouTube (anti-alabanza, fechas reales, 66 libros bíblicos, compresión HEVC `-14 LUFS`, cupos diarios API v3), limpieza de retakes, bokeh RVM y SAM 2.1 |
 | **Mapas & Vídeo Real** | `buscar_silueta_mapa.py`, `mapa_pro.mjs`, `buscar_video_real.py`, `buscar_evidencia.py` | Polígonos GeoJSON neón con pines geo-anclados, clips CC0/Pexels y museos CC0 |
 | **Composición & Montaje** | `hyperframes/`, `visual_engine/`, `exportar_davinci.py` | Subtítulos V3 sin caja (`cine_editorial`), 4 Look Packs, render GPU y FCPXML 1.9 para DaVinci |
 | **3D PBR & Datos** | `blender_*.py`, `sculta_prop.py`, `manim/grafica_pro.py`, `profundidad_3d.py` | Props hero PBR con lookdev y Motion Blur, gráficas Manim y puentes 2.5D GPU |
@@ -74,8 +74,9 @@ python herramientas/instalar.py estado
 
 ### 3. Módulos opcionales
 ```powershell
+python herramientas/instalar.py predicas  # Perfil liviano OBS -> YouTube (solo NumPy + YouTube API v3 + FFmpeg)
 python herramientas/instalar.py audio     # Mastering -14 LUFS (Pedalboard + pyloudnorm)
-python herramientas/instalar.py whisper   # Subtítulos palabra por palabra (Faster-Whisper)
+python herramientas/instalar.py whisper   # Subtítulos palabra por palabra / refinamiento de prédicas (Faster-Whisper)
 python herramientas/instalar.py voz       # Clonación vocal local Qwen3-TTS (CUDA)
 python herramientas/instalar.py limpieza  # Limpieza de eco/ruido neuronal (UVR / audio-separator)
 ```
@@ -108,6 +109,14 @@ python .agents/skills/motion-3d/motor/hacer.py "$p/motion_3d/escena.js" --format
 # 4. Ensamble en DaVinci Resolve (FCPXML 1.9 + SRT) o render directo en HyperFrames
 python herramientas/exportar_davinci.py --proyecto $p
 python herramientas/administrar.py render --proyecto mi_video --hf hf_video --formato short
+
+# 5. Lote masivo de grabaciones OBS de cultos -> YouTube (0 tokens IA, cupos diarios)
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas init-config --carpeta-entrada "D:/Grabaciones_OBS"
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas escanear
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas importar-plan --aprobar-sin-alertas
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas renderizar
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --privacidad unlisted
 ```
 
 Panel interactivo diario:
@@ -120,8 +129,8 @@ Estudio.cmd
 ## Seguridad, pruebas y calidad
 
 - **Lista blanca estricta en `.gitignore` (`*`):** Git jamás rastrea `proyectos/`, bancos de voz, modelos IA, entornos `.venv/`, `node_modules/` ni `marcas.json`.
-- **Auditoría automatizada:** `python -B herramientas/auditar_repo.py --todo` verifica cero secretos, cero binarios pesados y cero fugas privadas.
-- **Pruebas unitarias (`65` tests):**
+- **Auditoría automatizada:** `python -B herramientas/auditar_repo.py --todo` verifica cero secretos (incluyendo `GOCSPX-*`, OAuth JSON y SQLite), cero binarios pesados y cero fugas privadas.
+- **Pruebas unitarias:**
   ```powershell
   python -B -m unittest discover -s herramientas -p "test_*.py" -v
   ```

@@ -27,6 +27,7 @@ ESTILOS_SUBTITULOS = (
     "netflix_sobrio",
     "viral_limpio",
     "clasico_caja",
+    "tech_editorial",
 )
 
 
@@ -160,6 +161,51 @@ def _css_estilo(estilo: str, font_size: str, color_base: str) -> tuple[str, str]
     }}"""
         return css, '    <div class="sub-scrim"></div>\n'
 
+    if estilo == "tech_editorial":
+        css = f"""
+    .sub-pill {{
+      position: absolute;
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: baseline;
+      column-gap: 14px;
+      row-gap: 6px;
+      padding: 6px 14px;
+      background: transparent;
+      font-family: "JV_PlusJakarta", "JV_Montserrat", sans-serif;
+      font-size: {font_size};
+      font-weight: 700;
+      line-height: 1.24;
+      letter-spacing: -0.015em;
+      color: {color_base};
+      text-align: center;
+    }}
+    .sub-pill.tema-oscuro {{
+      color: #FFFFFF;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.72);
+    }}
+    .sub-pill.tema-claro {{
+      color: #141418;
+      text-shadow: 0 1px 6px rgba(255,255,255,0.65);
+    }}
+    .sub-pill.tema-oscuro .sub-w-inactiva {{
+      color: rgba(255,255,255,0.62);
+    }}
+    .sub-pill.tema-claro .sub-w-inactiva {{
+      color: rgba(20,20,24,0.48);
+    }}
+    .sub-w-serif {{
+      font-family: "JV_PlayfairItalic", "JV_Playfair", Georgia, serif;
+      font-style: italic;
+      font-weight: 700;
+      letter-spacing: 0.005em;
+      font-size: 1.08em;
+      padding: 2px 14px 4px 14px;
+      border-radius: 6px;
+    }}"""
+        return css, ""
+
     # cine_editorial (nuevo estándar oficial: limpio, sin caja pesada, máxima jerarquía visual)
     css = f"""
     .sub-scrim {{
@@ -219,6 +265,54 @@ def aplicar_diccionario(palabras: list[dict], dicc: dict[str, str]) -> list[dict
     return out
 
 
+def parsear_palabras_clave(raw: str) -> dict[str, str | None]:
+    """Admite 'ia,gratis' o 'ia:#7C3AED,gratis:#15803D' devolviendo {palabra_norm: color|None}."""
+    res: dict[str, str | None] = {}
+    for item in (raw or "").split(","):
+        s = item.strip()
+        if not s:
+            continue
+        if ":" in s:
+            pal, col = s.rsplit(":", 1)
+            pal = pal.strip().lower()
+            col = col.strip()
+            if pal:
+                res[pal] = col if col.startswith("#") else None
+        else:
+            res[s.lower()] = None
+    return res
+
+
+def parsear_temas_tiempo(raw: str | None) -> list[tuple[float, str]]:
+    """Parsea '0:oscuro,5.6:claro' en lista ordenada [(t, tema), ...]."""
+    out: list[tuple[float, str]] = []
+    if not raw:
+        return out
+    for item in raw.split(","):
+        s = item.strip()
+        if ":" not in s:
+            continue
+        t_str, tema = s.split(":", 1)
+        try:
+            t_val = float(t_str.strip())
+        except ValueError:
+            continue
+        tm = tema.strip().lower()
+        if tm in ("oscuro", "claro"):
+            out.append((t_val, tm))
+    return sorted(out, key=lambda x: x[0])
+
+
+def _tema_en_tiempo(t: float, temas: list[tuple[float, str]]) -> str:
+    actual = "oscuro"
+    for ts, tm in temas:
+        if t >= ts - 0.02:
+            actual = tm
+        else:
+            break
+    return actual
+
+
 def construir_html(
     grupos: list[list[dict]],
     formato: str = "9x16",
@@ -226,22 +320,33 @@ def construir_html(
     color_base: str = "#FFFFFF",
     estilo: str = "cine_editorial",
     top_px: int | None = None,
-    palabras_clave: set[str] | None = None,
+    palabras_clave: set[str] | dict[str, str | None] | None = None,
     color_clave: str = "#FF7A59",
+    temas_tiempo: list[tuple[float, str]] | None = None,
 ) -> tuple[str, int]:
     if estilo not in ESTILOS_SUBTITULOS:
         raise ValueError(f"Estilo de subtítulos inválido '{estilo}'. Válidos: {', '.join(ESTILOS_SUBTITULOS)}")
 
     width, height = (1080, 1920) if formato == "9x16" else (3840, 2160)
-    top_default = 1288 if formato == "9x16" else 1730
+    if estilo == "tech_editorial":
+        top_default = 236 if formato == "9x16" else 160
+    else:
+        top_default = 1288 if formato == "9x16" else 1730
     top_pos = f"{int(top_px if top_px is not None else top_default)}px"
-    font_size = (
-        ("62px" if estilo == "viral_limpio" else "56px")
-        if formato == "9x16"
-        else ("112px" if estilo == "viral_limpio" else "102px")
-    )
-    max_width = "900px" if formato == "9x16" else "2960px"
-    claves_norm = {c.strip().lower() for c in (palabras_clave or set()) if c.strip()}
+    if estilo == "tech_editorial":
+        font_size = "50px" if formato == "9x16" else "92px"
+    else:
+        font_size = (
+            ("62px" if estilo == "viral_limpio" else "56px")
+            if formato == "9x16"
+            else ("112px" if estilo == "viral_limpio" else "102px")
+        )
+    max_width = "920px" if formato == "9x16" else "2960px"
+    if isinstance(palabras_clave, dict):
+        claves_map = {k.strip().lower(): v for k, v in palabras_clave.items() if k.strip()}
+    else:
+        claves_map = {c.strip().lower(): None for c in (palabras_clave or set()) if c.strip()}
+    temas_ord = sorted(temas_tiempo or [], key=lambda x: x[0])
 
     bloques_html: list[str] = []
     js_lines: list[str] = []
@@ -261,35 +366,73 @@ def construir_html(
             hide_at = g_end + 0.06
         intervalos.append((g_start, hide_at))
 
+        tema_g = _tema_en_tiempo(g_start, temas_ord) if estilo == "tech_editorial" else "oscuro"
+        color_texto_g = "#141418" if (estilo == "tech_editorial" and tema_g == "claro") else color_base
+        color_inactiva_g = (
+            "rgba(20,20,24,0.44)" if (estilo == "tech_editorial" and tema_g == "claro") else "rgba(255,255,255,0.52)"
+        )
+        # En tech_editorial: si el grupo no tiene palabra clave explícita, la palabra más larga del grupo toma estilo serif italic
+        idx_serif_auto = -1
+        if estilo == "tech_editorial":
+            tiene_clave_g = any(
+                w["t"].lower().strip(".,;:?!¿¡\"'()") in claves_map for w in g
+            )
+            if not tiene_clave_g and g:
+                idx_serif_auto = max(range(len(g)), key=lambda idx: len(g[idx]["t"].strip(".,;:?!¿¡")))
+
         spans = []
         for wi, w in enumerate(g):
             wid = f"sub-w-{gi}-{wi}"
             limpio_w = w["t"].lower().strip(".,;:?!¿¡\"'()")
-            es_clave = limpio_w in claves_norm
-            col_w = color_clave if es_clave else color_activo
-            esc_w = (escala_activa + 0.04) if es_clave else escala_activa
-            cls_extra = " sub-w-clave" if es_clave else ""
-            spans.append(f'<span id="{wid}" class="sub-w{cls_extra}">{html.escape(w["t"])}</span>')
+            es_clave = limpio_w in claves_map
+            col_clave_w = (claves_map.get(limpio_w) or color_clave) if es_clave else color_activo
             w_s = max(g_start, min(w["s"], hide_at - 0.005))
-            if estilo == "clasico_caja":
-                js_lines.append(
-                    f'tl.set("#{wid}", {{ color: "{col_w}", scale: {1.07 if es_clave else 1.035:.3f} }}, {w_s:.3f});'
-                )
+
+            if estilo == "tech_editorial":
+                es_destacada = es_clave or (wi == idx_serif_auto)
+                cls_extra = " sub-w-serif" if es_destacada else ""
+                spans.append(f'<span id="{wid}" class="sub-w sub-w-inactiva{cls_extra}">{html.escape(w["t"])}</span>')
+                if es_destacada:
+                    bg_pill = col_clave_w if es_clave else (color_activo if color_activo != "#F3DC98" else "#7C3AED")
+                    js_lines.append(
+                        f'tl.to("#{wid}", {{ color: "#FFFFFF", backgroundColor: "{bg_pill}", scale: 1.04, duration: 0.08, ease: "power2.out" }}, {w_s:.3f});'
+                    )
+                else:
+                    js_lines.append(
+                        f'tl.to("#{wid}", {{ color: "{color_texto_g}", duration: 0.07, ease: "power2.out" }}, {w_s:.3f});'
+                    )
             else:
-                js_lines.append(
-                    f'tl.to("#{wid}", {{ color: "{col_w}", scale: {esc_w:.3f}, y: -2, duration: 0.07, ease: "power2.out" }}, {w_s:.3f});'
-                )
-            if wi + 1 < len(g):
-                next_w_s = max(w_s + 0.005, min(g[wi + 1]["s"], hide_at - 0.004))
-                js_lines.append(
-                    f'tl.set("#{wid}", {{ color: "{color_base}", scale: 1.0, y: 0 }}, {next_w_s:.3f});'
-                )
+                esc_w = (escala_activa + 0.04) if es_clave else escala_activa
+                cls_extra = " sub-w-clave" if es_clave else ""
+                spans.append(f'<span id="{wid}" class="sub-w{cls_extra}">{html.escape(w["t"])}</span>')
+                if estilo == "clasico_caja":
+                    js_lines.append(
+                        f'tl.set("#{wid}", {{ color: "{col_clave_w}", scale: {1.07 if es_clave else 1.035:.3f} }}, {w_s:.3f});'
+                    )
+                else:
+                    js_lines.append(
+                        f'tl.to("#{wid}", {{ color: "{col_clave_w}", scale: {esc_w:.3f}, y: -2, duration: 0.07, ease: "power2.out" }}, {w_s:.3f});'
+                    )
+                if wi + 1 < len(g):
+                    next_w_s = max(w_s + 0.005, min(g[wi + 1]["s"], hide_at - 0.004))
+                    js_lines.append(
+                        f'tl.set("#{wid}", {{ color: "{color_base}", scale: 1.0, y: 0 }}, {next_w_s:.3f});'
+                    )
+        cls_tema = f" tema-{tema_g}" if estilo == "tech_editorial" else ""
         bloques_html.append(
-            f'      <div id="sub-g-{gi}" class="sub-pill">{" ".join(spans)}</div>'
+            f'      <div id="sub-g-{gi}" class="sub-pill{cls_tema}">{" ".join(spans)}</div>'
         )
         dur_in = min(0.11, max(0.04, (hide_at - g_start) * 0.28))
         if estilo == "clasico_caja":
             js_lines.append(f'tl.set("#sub-g-{gi}", {{ autoAlpha: 1, y: 0 }}, {g_start:.3f});')
+        elif estilo == "tech_editorial":
+            js_lines.append(
+                f'tl.fromTo("#sub-g-{gi}", {{ autoAlpha: 0, y: 8 }}, {{ autoAlpha: 1, y: 0, duration: {dur_in:.3f}, ease: "power3.out" }}, {g_start:.3f});'
+            )
+            # Asegurar estado inactivo inicial limpio para palabras futuras del grupo
+            if g:
+                ids_g = ", ".join(f'"#sub-w-{gi}-{wi}"' for wi in range(len(g)))
+                js_lines.insert(0, f'gsap.set([{ids_g}], {{ color: "{color_inactiva_g}", backgroundColor: "rgba(0,0,0,0)" }});')
         else:
             js_lines.append(
                 f'tl.fromTo("#sub-g-{gi}", {{ autoAlpha: 0, y: 12 }}, {{ autoAlpha: 1, y: 0, duration: {dur_in:.3f}, ease: "power3.out" }}, {g_start:.3f});'
@@ -358,8 +501,9 @@ def main() -> None:
     parser.add_argument("--max-chars", type=int, default=24)
     parser.add_argument("--color-activo", default="#F3DC98")
     parser.add_argument("--color-clave", default="#FF7A59", help="Color acento para --palabras-clave.")
-    parser.add_argument("--palabras-clave", default="", help="Lista separada por comas de palabras de impacto a resaltar.")
-    parser.add_argument("--top-px", type=int, default=None, help="Altura vertical personalizada en px (defecto 1288 en 9x16, 1730 en 16x9).")
+    parser.add_argument("--palabras-clave", default="", help="Lista separada por comas de palabras de impacto (admite palabra:#HEX).")
+    parser.add_argument("--temas-tiempo", default="", help="Cambios de tema en tech_editorial (ej. '0:oscuro,5.6:claro').")
+    parser.add_argument("--top-px", type=int, default=None, help="Altura vertical personalizada en px (defecto 1288 en 9x16, 236 en tech_editorial).")
     parser.add_argument("--diccionario", default=None, help="JSON de reemplazos ortográficos (por defecto usa recursos/diccionario_estudio.json si existe).")
     args = parser.parse_args()
 
@@ -367,7 +511,8 @@ def main() -> None:
     palabras = datos.get("palabras", datos) if isinstance(datos, dict) else datos
     dicc = cargar_diccionario(args.diccionario)
     palabras = aplicar_diccionario(palabras, dicc)
-    claves = {x.strip() for x in args.palabras_clave.split(",") if x.strip()}
+    claves = parsear_palabras_clave(args.palabras_clave)
+    temas = parsear_temas_tiempo(args.temas_tiempo)
     grupos = agrupar_palabras(palabras, max_palabras=args.max_palabras, max_chars=args.max_chars)
     out = Path(args.salida)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -379,6 +524,7 @@ def main() -> None:
         top_px=args.top_px,
         palabras_clave=claves,
         color_clave=args.color_clave,
+        temas_tiempo=temas,
     )
     out.write_text(html_doc, encoding="utf-8")
     print(f"OK: {len(grupos)} grupos de subtítulos V3 ({args.estilo}) escritos en {out} | QA_SUBTITULOS: OK ({n_solapes} solapamientos)")
