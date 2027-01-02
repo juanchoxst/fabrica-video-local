@@ -124,6 +124,7 @@
 !/herramientas/predicas_youtube/detector_alabanza.py
 !/herramientas/predicas_youtube/fechas.py
 !/herramientas/predicas_youtube/predicas_config.ejemplo.json
+!/herramientas/predicas_youtube/revision_html.py
 !/herramientas/predicas_youtube/subidor_youtube.py
 !/herramientas/predicas_youtube/whisper_parcial.py
 !/herramientas/predicas_youtube/whisper_worker.py

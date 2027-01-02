@@ -33,6 +33,7 @@ from predicas_youtube import (
     db,
     detector_alabanza,
     fechas,
+    revision_html,
     subidor_youtube,
     whisper_parcial,
 )
@@ -70,24 +71,81 @@ def _generar_pcm_alabanza(segundos: int, sr: int = 16000, seed: int = 7) -> byte
 
 
 def _generar_pcm_predicador(segundos: int, sr: int = 16000) -> bytes:
-    """Genera señal sintética estilo predicación: formantes vocales 350–2100 Hz con micropausas naturales."""
+    """Genera señal sintética estilo predicación: formantes vocales variables con micropausas naturales."""
     out = array("h")
     twopi = 2.0 * math.pi
     for i in range(segundos * sr):
         t = i / sr
         ciclo = t % 1.0
-        # 65 % habla con envolvente silábica rápida + 35 % micropausa respiratoria por segundo
+        # Alternar formantes cada 125 ms simulando transición consonante-vocal real del habla
+        silaba = int(t * 8.0) % 4
+        f1 = (320.0, 480.0, 380.0, 560.0)[silaba]
+        f2 = (780.0, 1320.0, 960.0, 1680.0)[silaba]
+        f3 = (1550.0, 2350.0, 1900.0, 2700.0)[silaba]
         if ciclo < 0.30 or (0.45 <= ciclo < 0.80):
-            env = 0.55 + 0.45 * math.sin(twopi * 5.0 * t) ** 2
+            env = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(twopi * 4.0 * t))
             val = env * (
-                0.45 * math.sin(twopi * 340.0 * t)
-                + 0.38 * math.sin(twopi * 760.0 * t)
-                + 0.24 * math.sin(twopi * 1420.0 * t)
-                + 0.12 * math.sin(twopi * 2100.0 * t)
+                0.42 * math.sin(twopi * f1 * t)
+                + 0.38 * math.sin(twopi * f2 * t)
+                + 0.24 * math.sin(twopi * f3 * t)
             )
             muestra = max(-32000, min(32000, int(val * 20000)))
         else:
             muestra = 0
+        out.append(muestra)
+    if sys.byteorder != "little":
+        out.byteswap()
+    return out.tobytes()
+
+
+def _generar_pcm_adoracion_suave_acapella(segundos: int, sr: int = 16000) -> bytes:
+    """Canto suave / guitarra acústica SIN bombo ni platillos (solo banda vocal sostenida sin pausas)."""
+    out = array("h")
+    twopi = 2.0 * math.pi
+    for i in range(segundos * sr):
+        t = i / sr
+        acorde = int(t // 2.0) % 3
+        base_f = (330.0, 392.0, 440.0)[acorde]
+        val = (
+            0.42 * math.sin(twopi * base_f * t)
+            + 0.30 * math.sin(twopi * (base_f * 1.25) * t)
+            + 0.20 * math.sin(twopi * (base_f * 1.5) * t)
+            + 0.12 * math.sin(twopi * (base_f * 2.0) * t)
+        )
+        muestra = max(-32000, min(32000, int(val * 17000)))
+        out.append(muestra)
+    if sys.byteorder != "little":
+        out.byteswap()
+    return out.tobytes()
+
+
+def _generar_pcm_predicador_con_pad_suave(segundos: int, sr: int = 16000) -> bytes:
+    """Predicador orando/predicando SOBRE un pad suave de teclado (ministración final)."""
+    out = array("h")
+    twopi = 2.0 * math.pi
+    for i in range(segundos * sr):
+        t = i / sr
+        # Pad grave/cálido suave de teclado (110 Hz + 165 Hz + 220 Hz) continuo
+        pad = (
+            0.14 * math.sin(twopi * 110.0 * t)
+            + 0.10 * math.sin(twopi * 165.0 * t)
+            + 0.06 * math.sin(twopi * 220.0 * t)
+        )
+        ciclo = t % 1.0
+        silaba = int(t * 8.0) % 4
+        f1 = (360.0, 520.0, 410.0, 610.0)[silaba]
+        f2 = (920.0, 1480.0, 1120.0, 1850.0)[silaba]
+        f3 = (1750.0, 2450.0, 2050.0, 2850.0)[silaba]
+        if ciclo < 0.30 or (0.45 <= ciclo < 0.80):
+            env = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(twopi * 4.0 * t))
+            voz = env * (
+                0.38 * math.sin(twopi * f1 * t)
+                + 0.40 * math.sin(twopi * f2 * t)
+                + 0.28 * math.sin(twopi * f3 * t)
+            )
+        else:
+            voz = 0.0
+        muestra = max(-32000, min(32000, int((pad + voz) * 19000)))
         out.append(muestra)
     if sys.byteorder != "little":
         out.byteswap()
@@ -111,18 +169,26 @@ class TestFechasOBS(unittest.TestCase):
 
     def test_discrepancia_remux_tardio_genera_alerta(self):
         with tempfile.TemporaryDirectory() as td:
-            f = Path(td) / "2024-03-17 10-30-15.mp4"
-            f.write_bytes(b"0000")
+            # 1. Nombre nativo OBS + ffprobe posterior (remux tardío): conserva fecha real OBS + alerta
+            f_obs = Path(td) / "2024-03-17 10-30-15.mp4"
+            f_obs.write_bytes(b"0000")
             meta = {
                 "format": {"tags": {}},
                 "streams": [{"tags": {"creation_time": "2024-06-20T14:00:00Z"}}],
             }
-            info = fechas.obtener_fecha_grabacion(f, metadata_probe=meta, tz_name="UTC")
-            self.assertEqual(info.fecha_iso, "2024-06-20")
-            self.assertEqual(info.origen_fecha, "ffprobe:stream_tags.creation_time")
-            self.assertIn("Discrepancia", info.alerta_fecha)
-            self.assertIn("2024-03-17", info.alerta_fecha)
-            self.assertIn("2024-06-20", info.alerta_fecha)
+            info_obs = fechas.obtener_fecha_grabacion(f_obs, metadata_probe=meta, tz_name="UTC")
+            self.assertEqual(info_obs.fecha_iso, "2024-03-17")
+            self.assertEqual(info_obs.origen_fecha, "nombre_obs_sobre_remux")
+            self.assertIn("Remux tardío", info_obs.alerta_fecha)
+            self.assertIn("2024-06-20", info_obs.alerta_fecha)
+
+            # 2. Nombre no nativo OBS: mantiene prioridad ffprobe y emite alerta de discrepancia
+            f_otro = Path(td) / "Culto_especial_2024-03-17.mp4"
+            f_otro.write_bytes(b"0000")
+            info_otro = fechas.obtener_fecha_grabacion(f_otro, metadata_probe=meta, tz_name="UTC")
+            self.assertEqual(info_otro.fecha_iso, "2024-06-20")
+            self.assertEqual(info_otro.origen_fecha, "ffprobe:stream_tags.creation_time")
+            self.assertIn("Discrepancia", info_otro.alerta_fecha)
 
     def test_formatos_nombre_obs_espanol_y_fallback_mtime(self):
         casos = [
@@ -331,6 +397,66 @@ class TestDetectorAlabanzaYWhisper(unittest.TestCase):
         self.assertLessEqual(fin, 1798.0)
         self.assertAlmostEqual(fin, 1795.1, delta=0.2)
 
+        # Cruce con scores_acusticos: recupera frase hablada en zona limpia (<0.45), bloquea zona musical (>=0.45)
+        scores = [0.80] * 116 + [0.12] * 30  # música hasta s=115, habla limpia desde s=116
+        segs_pre = [
+            {"start": 110.0, "end": 114.0, "text": "Cantemos todos al Señor hoy."},
+            {"start": 118.0, "end": 123.0, "text": "Bienvenidos iglesia, hoy hablaremos de la fe."},
+        ]
+        ini_rec = whisper_parcial.refinar_inicio_con_segmentos(
+            segs_pre,
+            inicio_acustico_s=124.0,
+            fin_acustico_s=1800.0,
+            tuvo_alabanza_inicial=True,
+            scores_acusticos=scores,
+        )
+        self.assertGreaterEqual(ini_rec, 116.0)
+        self.assertAlmostEqual(ini_rec, 117.6, delta=0.2)
+
+    def test_detector_v2_adoracion_suave_acapella_y_predicador_con_pad_ministracion(self):
+        # 14 s adoración suave sin bombo + 24 s prédica pura + 16 s predicador sobre pad suave + 14 s banda = 68 s
+        pcm = (
+            _generar_pcm_adoracion_suave_acapella(14)
+            + _generar_pcm_predicador(24)
+            + _generar_pcm_predicador_con_pad_suave(16)
+            + _generar_pcm_alabanza(14)
+        )
+        res = detector_alabanza.analizar_pcm_stream(
+            [pcm],
+            usar_numpy=False,
+            margen_inicio_anti_alabanza_s=2.0,
+            margen_fin_anti_alabanza_s=2.0,
+            min_duracion_predica_s=20.0,
+        )
+        self.assertTrue(res.tuvo_alabanza_inicial, "Debe detectar adoración suave sin bombo ni platillos")
+        self.assertTrue(res.tuvo_alabanza_final)
+        self.assertGreaterEqual(res.inicio_predica_s, 14.0)
+        # NO debe amputar el tramo 38..54 de ministración con pad suave detrás del pastor
+        self.assertGreaterEqual(res.fin_predica_s, 46.0)
+        self.assertLessEqual(res.fin_predica_s, 54.0)
+        self.assertEqual(len(res.scores_por_segundo), 68)
+
+    def test_transicion_anuncios_a_predica_sin_falsos_positivos(self):
+        segs_anuncios = [
+            {"start": 600.0, "end": 620.0, "text": "Muy buenos días a todos los que nos visitan por primera vez."},
+            {"start": 640.0, "end": 670.0, "text": "Recuerden los anuncios de esta semana y la reunión de jóvenes este viernes."},
+            {"start": 700.0, "end": 730.0, "text": "Ahora pasen los servidores para recoger las ofrendas y diezmos."},
+            {"start": 780.0, "end": 792.0, "text": "Iglesia, pónganse de pie y abran sus Biblias en Efesios capítulo 6 versículo 10."},
+            {"start": 795.0, "end": 815.0, "text": "El tema de hoy se llama Firmes en la batalla."},
+        ]
+        tr = biblia_titulos.detectar_transicion_anuncios_a_predica(segs_anuncios, inicio_bloque_s=600.0)
+        self.assertTrue(tr["detectado"])
+        self.assertAlmostEqual(tr["inicio_sugerido_s"], 778.5, delta=0.5)
+
+        # Control negativo: solo 1 mención aislada a ofrendas en medio de una prédica NO dispara salto
+        segs_sermon = [
+            {"start": 600.0, "end": 612.0, "text": "Abran sus Biblias en Mateo 5:3."},
+            {"start": 650.0, "end": 665.0, "text": "Dios bendice las ofrendas de un corazón agradecido."},
+            {"start": 720.0, "end": 735.0, "text": "Leamos también Romanos 8:28."},
+        ]
+        tr_neg = biblia_titulos.detectar_transicion_anuncios_a_predica(segs_sermon, inicio_bloque_s=600.0)
+        self.assertFalse(tr_neg["detectado"])
+
 
 class TestSQLiteYPlanCSV(unittest.TestCase):
     def test_huella_rapida_dedup_orden_cronologico_y_csv_roundtrip(self):
@@ -432,6 +558,75 @@ class TestSQLiteYPlanCSV(unittest.TestCase):
                 self.assertEqual(r_ene["estado"], "APPROVED")
                 self.assertAlmostEqual(r_ene["inicio_s"], 660.0)
                 self.assertEqual(r_mayo["estado"], "SKIPPED")
+
+    def test_migracion_sqlite_v12_a_v13_y_prioridad_alertas(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "vieja_v12.sqlite"
+            # Simular tabla de v1.2.0 SIN columnas nuevas (texto_inicio, texto_fin, canal_audio_corregido, subido_manual)
+            conn = sqlite3.connect(str(db_path))
+            conn.execute(
+                """
+                CREATE TABLE predicas (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    huella TEXT NOT NULL UNIQUE,
+                    ruta_origen TEXT NOT NULL,
+                    nombre_origen TEXT NOT NULL,
+                    tamano_bytes INTEGER NOT NULL DEFAULT 0,
+                    duracion_origen_s REAL NOT NULL DEFAULT 0.0,
+                    fecha_grabacion TEXT NOT NULL,
+                    fecha_hora_grabacion TEXT NOT NULL DEFAULT '',
+                    origen_fecha TEXT NOT NULL DEFAULT '',
+                    alerta_fecha TEXT NOT NULL DEFAULT '',
+                    estado TEXT NOT NULL DEFAULT 'DISCOVERED',
+                    inicio_s REAL NOT NULL DEFAULT 0.0,
+                    fin_s REAL NOT NULL DEFAULT 0.0,
+                    confianza_corte REAL NOT NULL DEFAULT 0.0,
+                    alerta_alabanza TEXT NOT NULL DEFAULT '',
+                    titulo_sugerido TEXT NOT NULL DEFAULT '',
+                    titulo_final TEXT NOT NULL DEFAULT '',
+                    predicador TEXT NOT NULL DEFAULT '',
+                    versiculo_clave TEXT NOT NULL DEFAULT '',
+                    versiculos_json TEXT NOT NULL DEFAULT '[]',
+                    descripcion TEXT NOT NULL DEFAULT '',
+                    extracto_whisper TEXT NOT NULL DEFAULT '',
+                    ruta_render TEXT NOT NULL DEFAULT '',
+                    tamano_render_bytes INTEGER NOT NULL DEFAULT 0,
+                    duracion_render_s REAL NOT NULL DEFAULT 0.0,
+                    youtube_video_id TEXT NOT NULL DEFAULT '',
+                    youtube_url TEXT NOT NULL DEFAULT '',
+                    youtube_privacidad TEXT NOT NULL DEFAULT '',
+                    youtube_publish_at TEXT NOT NULL DEFAULT '',
+                    render_limpiado INTEGER NOT NULL DEFAULT 0,
+                    ultimo_error TEXT NOT NULL DEFAULT '',
+                    notas TEXT NOT NULL DEFAULT '',
+                    creado_en TEXT NOT NULL,
+                    actualizado_en TEXT NOT NULL
+                )
+                """
+            )
+            conn.commit()
+            conn.close()
+
+            with db.RepositorioPredicas(db_path) as repo:
+                id1, _ = repo.registrar_descubierto(
+                    huella="h1", ruta_origen=Path(td) / "a.mkv", tamano_bytes=10, duracion_origen_s=100,
+                    fecha_grabacion="2024-01-01", fecha_hora_grabacion="2024-01-01T10:00:00", origen_fecha="nombre_archivo",
+                )
+                id2, _ = repo.registrar_descubierto(
+                    huella="h2", ruta_origen=Path(td) / "b.mkv", tamano_bytes=10, duracion_origen_s=100,
+                    fecha_grabacion="2024-02-01", fecha_hora_grabacion="2024-02-01T10:00:00", origen_fecha="nombre_archivo",
+                    alerta_fecha="Remux tardío",
+                )
+                # Prioridad de alertas debe poner #id2 (con alerta) primero aunque sea más reciente
+                orden_al = repo.listar(priorizar_alertas=True)
+                self.assertEqual(orden_al[0]["id"], id2)
+                repo.registrar_subida_manual(id1, youtube_url="https://youtu.be/abc123XYZ99")
+                r1 = repo.obtener(id1)
+                self.assertEqual(r1["estado"], "VERIFIED")
+                self.assertEqual(r1["subido_manual"], 1)
+                self.assertEqual(r1["youtube_video_id"], "abc123XYZ99")
 
 
 class TestCompresorFFmpeg(unittest.TestCase):
@@ -535,6 +730,118 @@ class TestCompresorFFmpeg(unittest.TestCase):
             self.assertEqual(info_out["channels"], 2)
             # Jamás tocar el archivo original OBS
             self.assertEqual(src.read_bytes(), bytes_original)
+            # Debe crear ficha manual .txt junto al MP4
+            self.assertIsNotNone(res.ruta_ficha_txt)
+            self.assertTrue(res.ruta_ficha_txt.is_file())
+            self.assertIn("Palabra en Mateo 5:14", res.ruta_ficha_txt.read_text(encoding="utf-8"))
+
+    def test_nvenc_escalera_3_niveles_y_evaluacion_desbalance_lr(self):
+        # Escalera: NVENC full falla -> NVENC seguro funciona (NO cae a CPU!)
+        compresor._CACHE_ENCODER.clear()
+        respuestas = iter([False, True])
+        with patch.object(compresor, "_probar_codificador_ffmpeg", side_effect=lambda *a, **kw: next(respuestas)):
+            codec, args = compresor.seleccionar_codificador_video("ligero_hevc", forzar_cpu=False)
+        self.assertEqual(codec, "hevc_nvenc:safe")
+        self.assertNotIn("-temporal-aq", args)
+        self.assertIn("-g", args)
+        compresor._CACHE_ENCODER.clear()
+
+        # Evaluación desbalance L/R
+        self.assertEqual(compresor.evaluar_desbalance_lr(-18.0, float("-inf")), ("pan=stereo|c0=c0|c1=c0", "L->dual-mono"))
+        self.assertEqual(compresor.evaluar_desbalance_lr(-70.0, -20.0), ("pan=stereo|c0=c1|c1=c1", "R->dual-mono"))
+        self.assertEqual(compresor.evaluar_desbalance_lr(-19.0, -20.5), ("", ""))
+
+    @unittest.skipUnless(_tiene_ffmpeg_local(), "FFmpeg/FFprobe no disponible en entorno CI")
+    def test_render_corrige_audio_mono_canal_izquierdo_y_html_preview_y_flujo_manual(self):
+        ff = _entorno.find_ffmpeg()
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            obs_dir = base / "obs_raw"
+            obs_dir.mkdir()
+            src = obs_dir / "2024-04-07 10-00-00.mp4"
+
+            # Vídeo estéreo con audio SOLO en canal izquierdo (L=440Hz, R=silencio total), típico consola USB
+            subprocess.run(
+                [
+                    ff, "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=4.5",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=4.5",
+                    "-filter_complex", "[1:a]pan=stereo|c0=c0|c1=0*c0[aout]",
+                    "-map", "0:v", "-map", "[aout]",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-ar", "48000", str(src),
+                ],
+                check=True,
+            )
+
+            info_src = _entorno.probe_media(src)
+            pan_f, desc_corr = compresor.detectar_desbalance_canales(src, 0.0, 4.5, info_src)
+            self.assertEqual(pan_f, "pan=stereo|c0=c0|c1=c0")
+            self.assertEqual(desc_corr, "L->dual-mono")
+
+            # Flujo CLI completo de punta a punta (sin API, modo manual + reporte_revision.html)
+            lote = base / "proyectos" / "iglesia_demo"
+            cfg_p = lote / "predicas_config.json"
+            with patch.object(predicas_lote, "ROOT", base):
+                self.assertEqual(
+                    predicas_lote.main(["--lote", str(lote), "--config", str(cfg_p), "init-config", "--carpeta-entrada", str(obs_dir)]),
+                    0,
+                )
+                self.assertEqual(predicas_lote.main(["--lote", str(lote), "--config", str(cfg_p), "escanear"]), 0)
+                self.assertEqual(
+                    predicas_lote.main(["--lote", str(lote), "--config", str(cfg_p), "analizar", "--sin-whisper", "--silencioso"]),
+                    0,
+                )
+                # Debe haber generado reporte_revision.html + miniaturas + micro-audios de 8 s + log
+                self.assertTrue((lote / "reporte_revision.html").is_file())
+                self.assertTrue((lote / "ultimo_proceso.log").is_file())
+                self.assertTrue((lote / "cache_analisis" / "previews" / "p0001_ini.jpg").is_file())
+                self.assertTrue((lote / "cache_analisis" / "previews" / "p0001_ini.m4a").is_file())
+
+                self.assertEqual(
+                    predicas_lote.main(["--lote", str(lote), "--config", str(cfg_p), "importar-plan", "--aprobar-todo"]),
+                    0,
+                )
+                self.assertEqual(
+                    predicas_lote.main(["--lote", str(lote), "--config", str(cfg_p), "renderizar", "--cpu", "--perfil", "compatible_h264", "--silencioso"]),
+                    0,
+                )
+
+                # Verificar que el MP4 resultante tiene AMBOS canales L y R equilibrados
+                mp4s = list((lote / "renderizados").glob("*.mp4"))
+                self.assertEqual(len(mp4s), 1)
+                self.assertTrue(mp4s[0].with_suffix(".txt").is_file())
+                self.assertTrue((lote / "renderizados" / "LISTA_SUBIDA_MANUAL.csv").is_file())
+
+                chk_astats = subprocess.run(
+                    [ff, "-hide_banner", "-i", str(mp4s[0]), "-vn", "-af", "astats=metadata=0:reset=0", "-f", "null", "-"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="ignore",
+                )
+                rms_l, rms_r = compresor.parsear_rms_canales_astats(chk_astats.stderr)
+                self.assertIsNotNone(rms_l)
+                self.assertIsNotNone(rms_r)
+                self.assertGreater(rms_l, -25.0)
+                self.assertGreater(rms_r, -25.0)
+                self.assertLess(abs(rms_l - rms_r), 1.0)
+
+                # Subida manual: marcar-subido --todos-renderizados --limpiar borra SOLO el MP4, conserva OBS crudo
+                self.assertEqual(
+                    predicas_lote.main(["--lote", str(lote), "--config", str(cfg_p), "marcar-subido", "--todos-renderizados", "--limpiar"]),
+                    0,
+                )
+                self.assertFalse(mp4s[0].exists())
+                self.assertTrue(src.is_file())
+
+                # Migración SQLite idempotente y chequeo de espacio en disco
+                ok_esp, libre_mib, est_mib = predicas_lote.verificar_espacio_disco_render(
+                    lote / "renderizados", [{"inicio_s": 0, "fin_s": 60}], "ligero_hevc"
+                )
+                self.assertGreater(libre_mib, 0.0)
+                self.assertGreater(est_mib, 0.0)
+                self.assertTrue(isinstance(ok_esp, bool))
 
 
 class _FakeHttpError(Exception):

@@ -2,91 +2,87 @@
 name: predicas-lote-youtube
 description: >-
   Pipeline 100 % local y sin quema de tokens para procesar en lote grabaciones OBS de cultos
-  en Windows 11 (RTX 3070 8 GB VRAM / 16 GB RAM), recortar alabanza automáticamente (solo predicador),
-  detectar fechas reales OBS, extraer versículos y títulos sin LLMs de pago, comprimir ligero a -14 LUFS
-  y subir por cupos diarios (~15/día) vía YouTube Data API v3 desde VS Code con Codex o Gemini.
+  en Windows 11 (RTX 3070 8 GB VRAM / 16 GB RAM), recortar alabanza (incluyendo adoración suave
+  y salto de anuncios) sin amputar ministración con piano, revisar 50+ cortes en 3 min vía
+  reporte_revision.html offline, comprimir ligero a -14 LUFS con arreglo automático de audio
+  mono L/R y publicar manual (fichas .txt) u opcionalmente vía YouTube Data API v3 (~15/día).
 ---
 
-# Prédicas en Lote OBS → YouTube (0 Quema de Tokens)
+# Prédicas en Lote OBS → MP4 Listos (+ Subida Manual u Opcional API v3)
 
 ## Reglas de Oro Anti-Quema de Tokens (Codex / Gemini en VS Code)
-1. **Ejecuta subcomandos CLI directos (`herramientas/predicas_lote.py`)** — jamás escribas scripts ad-hoc ni pegues transcripciones enteras o logs largos de FFmpeg al chat.
-2. **Consulta solo `estado` compacto** (`python -B herramientas/predicas_lote.py estado`) para saber cuántos vídeos hay en cada estado y si existen alertas.
-3. **Revisa y edita `plan_predicas.csv` en Excel o VS Code** (toma ~1 minuto revisar fechas, `inicio_mmss`/`fin_mmss`, alertas de alabanza, versículo y título) y luego corre `importar-plan`.
-4. **0 LLMs de pago para títulos o versículos:** el extractor local (`biblia_titulos.py`) cubre los 66 libros de la Biblia en español + anuncios hablados de Whisper parcial (solo bordes + primeros ~8 min; nunca transcribe cultos enteros de 2 h).
-5. **Seguridad y privacidad:** todo el lote (`estado_predicas.sqlite`, `plan_predicas.csv`, `predicas_config.json`, `client_secret.json`, `token_youtube.json`, `renderizados/`) vive **siempre** dentro de `proyectos/<lote>/` (fuera de Git).
+1. **Ejecuta subcomandos CLI directos (`herramientas/predicas_lote.py`)** con `--silencioso` en lotes grandes (3 líneas en consola; el log completo queda en `proyectos/<lote>/ultimo_proceso.log`).
+2. **Consulta solo `estado`** (`python -B herramientas/predicas_lote.py estado`): muestra primero los vídeos con alertas `[!]` para que no pierdas tokens revisando los que ya están limpios.
+3. **Revisa 50 cortes en 3 minutos SIN abrir VLC ni gastar tokens:** abre `proyectos/<lote>/reporte_revision.html` en Edge/Chrome (2 miniaturas JPEG + 2 micro-audios de 8 s de inicio/fin + frases Whisper), corrige solo alertas en `plan_predicas.csv` y corre `importar-plan`.
+4. **0 LLMs de pago:** detector acústico v2 (modulación silábica 3–6 Hz + flujo espectral + pre-énfasis vocal) + Whisper parcial GPU (solo bordes + tramo inicial) + catálogo de los 66 libros bíblicos en español.
+5. **Privacidad:** todo el lote (`estado_predicas.sqlite`, `plan_predicas.csv`, `reporte_revision.html`, `predicas_config.json`, credenciales y `renderizados/`) vive siempre dentro de `proyectos/<lote>/` (fuera de Git).
 
 ## Instalación Liviana (PC de la iglesia · RTX 3070 8 GB / 16 GB RAM)
-No hace falta instalar Blender, Three.js, Manim ni HyperFrames:
 ```powershell
-# 1. Perfil liviano (solo NumPy + YouTube Data API v3 + verificación FFmpeg)
+# Perfil liviano (solo NumPy + YouTube API v3 opcional + verificación FFmpeg; sin Blender/Three.js/Manim/HF)
 python herramientas/instalar.py predicas
-
-# 2. Opcional recomendado (refinamiento de bordes + título/versículos con Whisper local GPU)
+# Opcional recomendado (bordes exactos + salto de anuncios + título/versículos locales en GPU)
 python herramientas/instalar.py whisper
 ```
 
-## Flujo Operativo ("Recortar todo primero, subir ~15/día al final del día")
+## Flujo Prioritario ("Recortar y comprimir TODO primero; subir manual o por API después")
 
-### Paso 1 — Inicializar lote y colocar credenciales OAuth
+### Paso 1 — Inicializar lote
 ```powershell
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas init-config --carpeta-entrada "D:/Grabaciones_OBS" --canal "Canal de Predicas"
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas init-config --carpeta-entrada "D:/Grabaciones_OBS" --canal "Nombre del Canal"
 ```
-- Opcional: edita `proyectos/lote_predicas/predicas_config.json` para activar `intro_video`, `cierre_video`, `logo_png`, `lower_third_activo` o `mostrar_fecha_overlay`.
-- Para subir a YouTube: guarda `client_secret.json` (OAuth 2.0 App de escritorio de Google Cloud) en `proyectos/lote_predicas/credenciales/client_secret.json`.
 
-### Paso 2 — Escanear grabaciones OBS (fechas reales + deduplicación SHA-256 rápida)
+### Paso 2 — Escanear grabaciones OBS (fechas reales anti-remux + dedup SHA-256 rápida)
 ```powershell
 python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas escanear
 ```
-- Prioridad de fecha real: `(1) ffprobe creation_time/date (zona local)` → `(2) fecha en nombre OBS` → `(3) mtime`.
-- Si `ffprobe` difiere del nombre OBS en más de 1 día (remux tardío), marca `alerta_fecha` para revisión rápida.
+- Prioridad: `ffprobe` → nombre OBS → `mtime`. Si detecta un **remux tardío** (`ffprobe` posterior al sello nativo OBS `YYYY-MM-DD HH-MM-SS` por > 1 día), conserva automáticamente la fecha real del nombre OBS y emite alerta informativa.
 
-### Paso 3 — Analizar en lote (quitar alabanza inicial/final + título + versículos)
+### Paso 3 — Analizar en lote + generar `reporte_revision.html`
 ```powershell
-# Con Whisper parcial GPU (bordes + primeros ~8 min, libera 100 % VRAM al terminar cada vídeo)
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar
+# Completo (DSP v2 + Whisper parcial GPU + salto automático de anuncios/ofrenda + reporte HTML)
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar --silencioso
 
-# Modo ultrarrápido sin GPU (solo detector acústico)
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar --sin-whisper
+# O más rápido (modelo medium o sin GPU)
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar --modelo-whisper medium --silencioso
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar --sin-whisper --silencioso
 ```
 
-### Paso 4 — Revisar `plan_predicas.csv` e importar aprobaciones
-1. Abre `proyectos/lote_predicas/plan_predicas.csv` en Excel o VS Code.
-2. Revisa filas con `alerta_fecha` o `alerta_alabanza`; corrige `fecha_grabacion`, `inicio_mmss`, `fin_mmss` o `titulo_final` si hace falta; pon `SI` en `aprobar` (o `OMITIR` para descartar).
+### Paso 4 — Revisar en `reporte_revision.html` + `plan_predicas.csv` e importar aprobaciones
+1. Abre `proyectos/lote_predicas/reporte_revision.html` en tu navegador y pulsa **"Solo Alertas [!]"** para verificar visual y auditivamente los bordes en segundos.
+2. Ajusta cualquier fecha/corte/título en `proyectos/lote_predicas/plan_predicas.csv` (pon `SI` en `aprobar` u `OMITIR`).
 3. Importa:
 ```powershell
-# Importar ediciones manuales (y opcionalmente aprobar automáticamente todas las filas sin alertas)
 python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas importar-plan --aprobar-sin-alertas
 ```
+*(Si editaste tiempos y quieres refrescar el HTML visual/auditivo antes de renderizar: `python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas preview --forzar`).*
 
-### Paso 5 — Comprimir todo primero (1 vídeo a la vez · NVENC HEVC · -14 LUFS)
+### Paso 5 — Recortar y comprimir TODO primero (1 vídeo a la vez · NVENC 3-niveles · -14 LUFS)
 ```powershell
-# Simular primero
 python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas renderizar --dry-run
-
-# Renderizar todo lo aprobado (perfil ligero_hevc: ~350-550 MB por 45 min en RTX 3070)
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas renderizar
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas renderizar --silencioso
 ```
-- Perfiles disponibles (`--perfil`): `ligero_hevc` (default 1080p30 HEVC NVENC), `compatible_h264` (1080p30 H.264), `ultra_ligero` (720p30 HEVC para internet lento). Fallback automático a CPU si no hay NVENC.
+- **Calidad y peso:** `ligero_hevc` (default 1080p30 HEVC NVENC, GOP `-g 120`, `-fps_mode cfr`, micro-fades 0.35 s/0.5 s, ~250–450 MB por 45 min), `compatible_h264` o `ultra_ligero` (720p30 + audio 96k). Escalera inteligente `NVENC full → NVENC seguro → CPU`.
+- **Rescate de consola de iglesia:** detecta automáticamente audio grabado solo en canal L o R y lo centra a dual-mono antes de normalizar a `-14.0 LUFS`.
+- **Comprobación de espacio libre:** valida espacio en disco antes de arrancar. Si un vídeo falla, reintenta solo fallos con `--reintentar-errores`.
+- **Listo para subida manual:** genera junto a cada MP4 su ficha `<video>.txt` (Título / Descripción / Etiquetas) y `renderizados/LISTA_SUBIDA_MANUAL.csv`.
 
-### Paso 6 — Subir por cupos diarios (~15/día al final del día)
+### Paso 6A — Subida MANUAL en YouTube Studio (sin API ni Google Cloud)
+1. Arrastra los MP4 desde `proyectos/lote_predicas/renderizados/` y pega título/descripción desde `<video>.txt` (o botones de 1 clic en `reporte_revision.html`).
+2. Registra los ya subidos en SQLite (opcional `--limpiar` para liberar espacio borrando SOLO esos MP4, jamás crudos OBS):
 ```powershell
-# Simulación previa (sin gastar cuota)
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --privacidad unlisted --dry-run
-
-# Subida real (deduplicación automática contra playlist uploads del canal + resumable 8 MiB)
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --privacidad unlisted --limpiar-al-subir
-
-# Con programación escalonada (publishAt UTC automático -> privacyStatus=private)
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --programar-desde "2026-05-01 19:00" --cada-horas 24
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas marcar-subido --ids 1-10 --limpiar
 ```
-- Si aparece `uploadLimitExceeded`, el lote se pausa en limpio dejando los pendientes en `RENDERED` para continuar al día siguiente.
-- Si Google Cloud OAuth está en modo **Testing**, el token caduca cada **7 días**: borra `token_youtube.json` y vuelve a correr `subir` (o publica la pantalla de consentimiento OAuth).
 
-### Paso 7 — Monitoreo compacto y limpieza segura
+### Paso 6B — Subida OPCIONAL por YouTube Data API v3 (~15/día)
+```powershell
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --privacidad unlisted --dry-run
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --privacidad unlisted --limpiar-al-subir
+```
+
+### Paso 7 — Monitoreo y limpieza segura
 ```powershell
 python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas estado
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas limpiar           # simula
-python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas limpiar --aplicar # borra SOLO MP4 ya subidos (jamás crudos OBS)
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas limpiar --cache           # simula
+python -B herramientas/predicas_lote.py --lote proyectos/lote_predicas limpiar --cache --aplicar # ejecuta
 ```

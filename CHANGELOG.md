@@ -2,6 +2,23 @@
 
 Todos los cambios relevantes del motor **Fábrica de Vídeo Local** se documentan en este archivo.
 
+## [1.3.0] - 2027-01-02
+
+Endurecimiento de precisión, calidad y eficiencia ("Megamáquina Recortadora") del pipeline de prédicas OBS (`herramientas/predicas_lote.py`) priorizando recortar y comprimir primero con 0 quema de tokens y subida manual u opcional vía API v3.
+
+### Añadido
+- **Revisión visual + auditiva 100 % offline (`herramientas/predicas_youtube/revision_html.py` + subcomando `preview`):** genera `reporte_revision.html` con 2 miniaturas JPEG + 2 micro-audios M4A de 8 s (inicio y fin del corte), frases Whisper, filtro de alertas y botones de copia en 1 clic para verificar 50+ cultos en minutos sin abrir VLC ni gastar tokens IA.
+- **Flujo de subida MANUAL de primera clase:** genera automáticamente `<video>.txt` (Título / Descripción / Etiquetas) junto a cada MP4 renderizado, exporta `renderizados/LISTA_SUBIDA_MANUAL.csv` y añade el subcomando `marcar-subido` (`--ids` / `--todos-renderizados` / `--limpiar`).
+- **Detector de transición anuncios/ofrenda → prédica (`detectar_transicion_anuncios_a_predica`):** salta bloques previos de bienvenida/anuncios/ofrenda pegados a la prédica para no contaminar el MP4 ni el extracto inicial de título/versículos.
+- **Rescate automático de audio mono en un solo canal (`detectar_desbalance_canales`):** detecta con `astats` consolas USB de iglesia grabadas solo en canal L o R (diferencia ≥ 14 dB) y centra a dual-mono antes de medir y aplicar `-14.0 LUFS`.
+- **Resiliencia operativa y anti-tokens:** `--reintentar-errores` en `analizar` y `renderizar`, `--silencioso` con traza en `ultimo_proceso.log`, `--modelo-whisper`, comprobación previa de espacio libre en disco (`verificar_espacio_disco_render`), prioridad de alertas en `estado` y migración automática idempotente de SQLite.
+
+### Mejorado
+- **Detector acústico v2 (`detector_alabanza.py`):** añade señal vocal pre-enfatizada (`x[i] - 0.92*x[i-1]`), modulación silábica 3–6 Hz sobre envolvente 20 Hz y flujo espectral inter-frame (8 ventanas/s), capturando adoración suave/acústica/a capella sin bombo y protegiendo al predicador durante ministración con piano/pad suave de fondo.
+- **Compresor FFmpeg v2 (`compresor.py`):** escalera de 3 niveles `NVENC completo → NVENC seguro (sin temporal-aq/bf) → CPU` (evita caer a CPU por incompatibilidad de driver), GOP largo `-g 120` (20–35 % menos peso en cámara fija), `-fps_mode cfr` anti-desfase A/V en MKV/VFR, micro-fades suaves (0.35 s / 0.50 s) y protección `alimiter` para intros cortos (< 4 s).
+- **Fechas OBS anti-remux (`fechas.py`):** si el archivo tiene sello nativo OBS (`YYYY-MM-DD HH-MM-SS`) y `ffprobe` muestra fecha posterior (> 1 día por remux tardío), conserva automáticamente la fecha real del nombre OBS (`nombre_obs_sobre_remux`) con alerta informativa.
+- **Whisper parcial (`whisper_parcial.py`):** caché del intérprete Python por proceso, `beam_size=1` más rápido y ventana inicial con pre-roll de 20 s cruzada contra `scores_acusticos` para recuperar la primera frase del pastor sin retroceder jamás hacia música real.
+
 ## [1.2.0] - 2027-01-02
 
 Pipeline 100 % local, modular y liviano para procesar en lote grabaciones OBS de cultos (Windows 11 · RTX 3070 8 GB VRAM / 16 GB RAM) y subirlas por cupos diarios vía YouTube Data API v3 sin quemar tokens de IA.

@@ -327,16 +327,31 @@ def extraer_fecha_nombre(nombre_o_ruta: str | Path) -> datetime | None:
     return None
 
 
+_RE_OBS_NATIVO = re.compile(
+    r"^(?:obs[_ -]?)?(?:19|20)\d{2}-\d{2}-\d{2}[ _]\d{2}-\d{2}-\d{2}",
+    re.IGNORECASE,
+)
+
+
+def es_nombre_nativo_obs(nombre_o_ruta: str | Path) -> bool:
+    """Detecta el sello horario automático generado por OBS (`YYYY-MM-DD HH-MM-SS`)."""
+    stem = Path(str(nombre_o_ruta)).stem.strip()
+    return bool(_RE_OBS_NATIVO.match(stem))
+
+
 def obtener_fecha_grabacion(
     ruta: str | Path,
     *,
     metadata_probe: dict[str, Any] | None = None,
     tz_name: str = "local",
     usar_ffprobe: bool = True,
+    preferir_nombre_obs_en_remux: bool = True,
 ) -> InfoFecha:
     """Resuelve la fecha real de grabación con prioridad: ffprobe -> nombre OBS -> mtime.
 
-    Genera `alerta_fecha` si el metadato `ffprobe` difiere del nombre OBS en más de 1 día.
+    Protección contra remux tardío OBS: si el nombre cumple el sello nativo OBS
+    (`YYYY-MM-DD HH-MM-SS`) y `ffprobe` tiene una fecha POSTERIOR en > 1 día (clásico remux
+    MKV->MP4 hecho semanas después), prioriza la fecha real del nombre OBS y emite `alerta_fecha`.
     """
     p = Path(ruta)
     dt_probe: datetime | None = None
@@ -359,15 +374,26 @@ def obtener_fecha_grabacion(
         dt_mtime = None
 
     alerta = ""
+    es_remux_tardio = False
     if dt_probe is not None and dt_nombre is not None:
-        diff_dias = abs((dt_probe.date() - dt_nombre.date()).days)
-        if diff_dias > 1:
-            alerta = (
-                f"Discrepancia de {diff_dias} días: ffprobe={dt_probe.strftime('%Y-%m-%d')} "
-                f"vs nombre={dt_nombre.strftime('%Y-%m-%d')} (posible remux tardío)"
-            )
+        delta_dias = (dt_probe.date() - dt_nombre.date()).days
+        if abs(delta_dias) > 1:
+            if preferir_nombre_obs_en_remux and delta_dias > 1 and es_nombre_nativo_obs(p.name):
+                es_remux_tardio = True
+                alerta = (
+                    f"Remux tardío ({delta_dias} días): ffprobe={dt_probe.strftime('%Y-%m-%d')} "
+                    f"vs nombre OBS={dt_nombre.strftime('%Y-%m-%d')} (se conservó fecha OBS real)"
+                )
+            else:
+                alerta = (
+                    f"Discrepancia de {abs(delta_dias)} días: ffprobe={dt_probe.strftime('%Y-%m-%d')} "
+                    f"vs nombre={dt_nombre.strftime('%Y-%m-%d')} (posible remux tardío)"
+                )
 
-    if dt_probe is not None:
+    if es_remux_tardio and dt_nombre is not None:
+        elegido = dt_nombre
+        origen = "nombre_obs_sobre_remux"
+    elif dt_probe is not None:
         elegido = dt_probe
         origen = origen_probe or "ffprobe"
     elif dt_nombre is not None:

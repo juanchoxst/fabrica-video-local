@@ -528,6 +528,87 @@ def construir_descripcion_youtube(
     return desc[:4950]
 
 
+_RE_ANUNCIOS_OFRENDA = re.compile(
+    r"\b(?:anuncios?|ofrendas?|diezmos?|sobres?\s+de\s+ofrenda|servidores|ujieres|"
+    r"transferencia|cuenta\s+bancaria|codigo\s+qr|qr\s+en\s+pantalla|"
+    r"proxima\s+semana|este\s+(?:miercoles|jueves|viernes|sabado)|"
+    r"estan\s+invitados|nos\s+visitan\s+por\s+primera\s+vez|bienvenidos\s+a\s+los\s+que\s+nos\s+visitan|"
+    r"reunion\s+de\s+(?:jovenes|damas|varones|matrimonios)|escuela\s+dominical|"
+    r"inscripciones|campamento|bautismos)\b",
+    re.IGNORECASE,
+)
+
+_RE_INICIO_PREDICA = re.compile(
+    r"\b(?:abran\s+sus\s+biblias|abra\s+su\s+biblia|vamos\s+a\s+la\s+palabra|"
+    r"ponganse\s+de\s+pie|puestos?\s+de\s+pie|el\s+tema\s+de\s+hoy|"
+    r"he\s+titulado|el\s+titulo\s+(?:de\s+hoy|de\s+este\s+mensaje|del\s+mensaje)|"
+    r"vamos\s+al\s+libro\s+de|vamos\s+a\s+leer\s+en|el\s+mensaje\s+de\s+hoy|"
+    r"acompanenme\s+en\s+sus\s+biblias|texto\s+base|leamos\s+la\s+palabra)\b",
+    re.IGNORECASE,
+)
+
+
+def detectar_transicion_anuncios_a_predica(
+    segmentos: list[dict[str, Any]],
+    inicio_bloque_s: float = 0.0,
+    *,
+    min_desplazamiento_s: float = 45.0,
+    ventana_max_s: float = 840.0,
+) -> dict[str, Any]:
+    """Detecta si el arranque de un bloque de habla corresponde a anuncios/ofrenda antes de la prédica.
+
+    Exige >= 2 menciones claras de anuncios/ofrenda seguidas posteriormente por una transición
+    explícita de prédica (lectura bíblica, anuncio de tema o cita bíblica válida) para evitar
+    falsos positivos cuando el predicador menciona ofrendas dentro del mensaje.
+    """
+    vacio = {"detectado": False, "inicio_sugerido_s": inicio_bloque_s, "anuncios_detectados": 0, "motivo": ""}
+    if not segmentos:
+        return vacio
+
+    ordenados = sorted(segmentos, key=lambda s: float(s.get("start", 0.0)))
+    anuncios_hits: list[float] = []
+    predica_hits: list[tuple[float, str]] = []
+
+    for seg in ordenados:
+        st = float(seg.get("start", 0.0))
+        if st < inicio_bloque_s - 2.0 or st > inicio_bloque_s + ventana_max_s:
+            continue
+        txt_raw = str(seg.get("text") or "").strip()
+        if not txt_raw:
+            continue
+        txt_norm = quitar_acentos(txt_raw).lower()
+
+        if _RE_ANUNCIOS_OFRENDA.search(txt_norm):
+            anuncios_hits.append(st)
+
+        es_inicio_sermon = bool(_RE_INICIO_PREDICA.search(txt_norm))
+        if not es_inicio_sermon and st >= inicio_bloque_s + min_desplazamiento_s:
+            if extraer_citas_biblicas(txt_raw, max_resultados=1):
+                es_inicio_sermon = True
+        if es_inicio_sermon:
+            predica_hits.append((st, txt_raw[:80]))
+
+    if len(anuncios_hits) < 2 or not predica_hits:
+        return vacio
+
+    # Solo considerar anuncios que ocurren ANTES de que empiece una transición real de prédica
+    for t_pred, muestra in predica_hits:
+        if t_pred < inicio_bloque_s + min_desplazamiento_s:
+            continue
+        anun_previos = [t for t in anuncios_hits if t < t_pred - 5.0]
+        if len(anun_previos) >= 2:
+            # Asegurar que el primer anuncio haya aparecido en el tramo inicial (primeros 5 min)
+            if min(anun_previos) <= inicio_bloque_s + 300.0:
+                sugerido = round(max(inicio_bloque_s, t_pred - 1.5), 2)
+                return {
+                    "detectado": True,
+                    "inicio_sugerido_s": sugerido,
+                    "anuncios_detectados": len(anun_previos),
+                    "motivo": f"Posibles anuncios/ofrenda ({len(anun_previos)} señales) antes de la prédica ({muestra!r})",
+                }
+    return vacio
+
+
 def analizar_texto_predica(
     extracto_whisper: str,
     *,

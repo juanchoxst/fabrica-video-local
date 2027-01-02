@@ -50,6 +50,7 @@ def main() -> int:
     parser.add_argument("--idioma", default="es")
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--compute-type", default="int8_float16")
+    parser.add_argument("--beam-size", type=int, default=1)
     args = parser.parse_args()
 
     _configurar_entorno_cuda()
@@ -96,7 +97,7 @@ def main() -> int:
         segs_gen, _info = model.transcribe(
             audio_arr,
             language=idioma,
-            beam_size=3,
+            beam_size=max(1, int(args.beam_size)),
             vad_filter=True,
             word_timestamps=False,
         )

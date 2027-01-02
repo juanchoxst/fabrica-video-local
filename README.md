@@ -20,7 +20,7 @@ Consulta el mapa completo de módulos en [`herramientas/INDICE_ARQUITECTURA.md`]
 | **Agentes IA (11 Skills)** | `.agents/skills/*` + `GEMINI.md` | Guiones de alta retención, 2 STOP GATES, anti-slop, dirección de arte, lote de prédicas y flujos paso a paso |
 | **Motion 3D (Three.js)** | `.agents/skills/motion-3d/` | Render MP4 3D en código con 11 estilos de plató, bokeh, bloom, `ctx.personaje` y guardia térmica |
 | **Audio & Voz (`-14 LUFS`)** | `audio_humano_pro.py`, `whisper/`, `limpieza_voz/`, `mezcla_audio/`, `qwen-tts/` | Limpieza UVR, recorte de silencios, Whisper palabra a palabra, ducking y mastering profesional |
-| **Cámara Real & Prédicas** | `reencuadre_inteligente.py`, `lote_clips.py`, `predicas_lote.py` + `predicas_youtube/`, `mejora-aroll/` | Seguidor de rostros 16:9→9:16 (YuNet CPU + NVENC), lote de clips, pipeline masivo OBS → YouTube (anti-alabanza, fechas reales, 66 libros bíblicos, compresión HEVC `-14 LUFS`, cupos diarios API v3), limpieza de retakes, bokeh RVM y SAM 2.1 |
+| **Cámara Real & Prédicas** | `reencuadre_inteligente.py`, `lote_clips.py`, `predicas_lote.py` + `predicas_youtube/`, `mejora-aroll/` | Seguidor de rostros 16:9→9:16 (YuNet CPU + NVENC), lote de clips, pipeline masivo OBS → MP4 (`reporte_revision.html` offline, DSP v2 anti-alabanza, salto de anuncios, arreglo mono L/R, 66 libros bíblicos, NVENC 3-niveles `-14 LUFS`, fichas manuales `.txt` y subida opcional API v3), limpieza de retakes, bokeh RVM y SAM 2.1 |
 | **Mapas & Vídeo Real** | `buscar_silueta_mapa.py`, `mapa_pro.mjs`, `buscar_video_real.py`, `buscar_evidencia.py` | Polígonos GeoJSON neón con pines geo-anclados, clips CC0/Pexels y museos CC0 |
 | **Composición & Montaje** | `hyperframes/`, `visual_engine/`, `exportar_davinci.py` | Subtítulos V3 sin caja (`cine_editorial`), 4 Look Packs, render GPU y FCPXML 1.9 para DaVinci |
 | **3D PBR & Datos** | `blender_*.py`, `sculta_prop.py`, `manim/grafica_pro.py`, `profundidad_3d.py` | Props hero PBR con lookdev y Motion Blur, gráficas Manim y puentes 2.5D GPU |
@@ -110,12 +110,15 @@ python .agents/skills/motion-3d/motor/hacer.py "$p/motion_3d/escena.js" --format
 python herramientas/exportar_davinci.py --proyecto $p
 python herramientas/administrar.py render --proyecto mi_video --hf hf_video --formato short
 
-# 5. Lote masivo de grabaciones OBS de cultos -> YouTube (0 tokens IA, cupos diarios)
+# 5. Lote masivo de grabaciones OBS de cultos -> MP4 listos (subida manual o API v3)
 python herramientas/predicas_lote.py --lote proyectos/lote_predicas init-config --carpeta-entrada "D:/Grabaciones_OBS"
 python herramientas/predicas_lote.py --lote proyectos/lote_predicas escanear
-python herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas analizar --silencioso
+# (Revisa cortes en 3 min abriendo proyectos/lote_predicas/reporte_revision.html y ajusta plan_predicas.csv)
 python herramientas/predicas_lote.py --lote proyectos/lote_predicas importar-plan --aprobar-sin-alertas
-python herramientas/predicas_lote.py --lote proyectos/lote_predicas renderizar
+python herramientas/predicas_lote.py --lote proyectos/lote_predicas renderizar --silencioso
+# Subida manual (con <video>.txt) -> marcar-subido --ids 1-10 --limpiar
+# O subida opcional por API v3 (~15/día):
 python herramientas/predicas_lote.py --lote proyectos/lote_predicas subir --limite 15 --privacidad unlisted
 ```
 

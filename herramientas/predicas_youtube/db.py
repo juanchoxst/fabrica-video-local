@@ -53,11 +53,7 @@ def _ahora_utc_iso() -> str:
 
 
 def calcular_huella_rapida(ruta: str | Path, duracion_s: float | None = None) -> str:
-    """Calcula huella SHA-256 rápida leyendo como máximo 3 MiB (inicio + medio + final).
-
-    Incluye tamaño en bytes y duración redondeada para deduplicar grabaciones OBS de varios GB
-    en pocos milisegundos sin leer todo el archivo.
-    """
+    """Calcula huella SHA-256 rápida leyendo como máximo 3 MiB (inicio + medio + final)."""
     p = Path(ruta)
     tam = p.stat().st_size
     h = hashlib.sha256()
@@ -128,13 +124,17 @@ class RepositorioPredicas:
                 versiculos_json TEXT NOT NULL DEFAULT '[]',
                 descripcion TEXT NOT NULL DEFAULT '',
                 extracto_whisper TEXT NOT NULL DEFAULT '',
+                texto_inicio TEXT NOT NULL DEFAULT '',
+                texto_fin TEXT NOT NULL DEFAULT '',
                 ruta_render TEXT NOT NULL DEFAULT '',
                 tamano_render_bytes INTEGER NOT NULL DEFAULT 0,
                 duracion_render_s REAL NOT NULL DEFAULT 0.0,
+                canal_audio_corregido TEXT NOT NULL DEFAULT '',
                 youtube_video_id TEXT NOT NULL DEFAULT '',
                 youtube_url TEXT NOT NULL DEFAULT '',
                 youtube_privacidad TEXT NOT NULL DEFAULT '',
                 youtube_publish_at TEXT NOT NULL DEFAULT '',
+                subido_manual INTEGER NOT NULL DEFAULT 0,
                 render_limpiado INTEGER NOT NULL DEFAULT 0,
                 ultimo_error TEXT NOT NULL DEFAULT '',
                 notas TEXT NOT NULL DEFAULT '',
@@ -161,6 +161,26 @@ class RepositorioPredicas:
             """
         )
         self.conn.commit()
+        self._migrar_columnas_faltantes()
+
+    def _migrar_columnas_faltantes(self) -> None:
+        """Migración idempotente para bases SQLite creadas con v1.2.0 sin pérdida de datos."""
+        cols_actuales = {
+            str(r["name"]) for r in self.conn.execute("PRAGMA table_info(predicas)").fetchall()
+        }
+        nuevas = (
+            ("texto_inicio", "TEXT NOT NULL DEFAULT ''"),
+            ("texto_fin", "TEXT NOT NULL DEFAULT ''"),
+            ("canal_audio_corregido", "TEXT NOT NULL DEFAULT ''"),
+            ("subido_manual", "INTEGER NOT NULL DEFAULT 0"),
+        )
+        cambio = False
+        for col, ddl in nuevas:
+            if col not in cols_actuales:
+                self.conn.execute(f"ALTER TABLE predicas ADD COLUMN {col} {ddl}")
+                cambio = True
+        if cambio:
+            self.conn.commit()
 
     def _registrar_evento(self, predica_id: int, anterior: str, nuevo: str, detalle: str = "") -> None:
         self.conn.execute(
@@ -257,13 +277,14 @@ class RepositorioPredicas:
         versiculos: list[str],
         descripcion: str,
         extracto_whisper: str = "",
+        texto_inicio: str = "",
+        texto_fin: str = "",
         predicador: str | None = None,
     ) -> None:
         actual = self.obtener(predica_id)
         if actual is None:
             raise KeyError(f"Prédica #{predica_id} no encontrada.")
         estado_ant = actual["estado"]
-        # No degradar registros ya subidos o verificados
         nuevo_estado = estado_ant if estado_ant in ("UPLOADED", "VERIFIED") else "ANALYZED"
         ahora = _ahora_utc_iso()
         pred_val = actual["predicador"] if predicador is None else predicador
@@ -283,6 +304,8 @@ class RepositorioPredicas:
                 versiculos_json = ?,
                 descripcion = ?,
                 extracto_whisper = ?,
+                texto_inicio = ?,
+                texto_fin = ?,
                 ultimo_error = '',
                 actualizado_en = ?
             WHERE id = ?
@@ -300,6 +323,8 @@ class RepositorioPredicas:
                 json.dumps(versiculos, ensure_ascii=False),
                 descripcion,
                 extracto_whisper[:4000],
+                texto_inicio[:300],
+                texto_fin[:300],
                 ahora,
                 int(predica_id),
             ),
@@ -335,13 +360,17 @@ class RepositorioPredicas:
             "predicador",
             "versiculo_clave",
             "descripcion",
+            "texto_inicio",
+            "texto_fin",
             "ruta_render",
             "tamano_render_bytes",
             "duracion_render_s",
+            "canal_audio_corregido",
             "youtube_video_id",
             "youtube_url",
             "youtube_privacidad",
             "youtube_publish_at",
+            "subido_manual",
             "render_limpiado",
             "notas",
         }
@@ -364,15 +393,19 @@ class RepositorioPredicas:
         ruta_render: str | Path,
         tamano_render_bytes: int,
         duracion_render_s: float,
+        *,
+        canal_audio_corregido: str = "",
     ) -> None:
+        extra_aud = f" [{canal_audio_corregido}]" if canal_audio_corregido else ""
         self.marcar_estado(
             predica_id,
             "RENDERED",
             ruta_render=str(Path(ruta_render).resolve()),
             tamano_render_bytes=int(tamano_render_bytes),
             duracion_render_s=round(float(duracion_render_s), 3),
+            canal_audio_corregido=canal_audio_corregido,
             render_limpiado=0,
-            detalle=f"MP4 {tamano_render_bytes / (1024 * 1024):.1f} MiB ({formatear_mmss(duracion_render_s)})",
+            detalle=f"MP4 {tamano_render_bytes / (1024 * 1024):.1f} MiB ({formatear_mmss(duracion_render_s)}){extra_aud}",
         )
 
     def registrar_subida(
@@ -396,6 +429,33 @@ class RepositorioPredicas:
             detalle=f"YouTube {video_id} ({privacidad})",
         )
 
+    def registrar_subida_manual(
+        self,
+        predica_id: int,
+        *,
+        youtube_url: str = "",
+        youtube_video_id: str = "",
+    ) -> None:
+        """Registra una prédica subida manualmente en YouTube Studio para habilitar limpieza segura."""
+        vid = youtube_video_id.strip()
+        url = youtube_url.strip()
+        if not vid and url:
+            m = re.search(r"(?:v=|youtu\.be/|shorts/)([A-Za-z0-9_-]{6,})", url)
+            if m:
+                vid = m.group(1)
+        vid = vid or f"MANUAL_{int(predica_id):04d}"
+        if not url and not vid.startswith("MANUAL_"):
+            url = f"https://youtu.be/{vid}"
+        self.marcar_estado(
+            predica_id,
+            "VERIFIED",
+            youtube_video_id=vid,
+            youtube_url=url,
+            youtube_privacidad="manual",
+            subido_manual=1,
+            detalle=f"Marcado subido manualmente ({vid})",
+        )
+
     def marcar_render_limpiado(self, predica_id: int) -> None:
         actual = self.obtener(predica_id)
         if actual is None:
@@ -413,6 +473,7 @@ class RepositorioPredicas:
         estados: list[str] | tuple[str, ...] | None = None,
         ids: list[int] | None = None,
         limite: int | None = None,
+        priorizar_alertas: bool = False,
     ) -> list[dict[str, Any]]:
         clausulas: list[str] = []
         params: list[Any] = []
@@ -427,9 +488,14 @@ class RepositorioPredicas:
 
         where = f"WHERE {' AND '.join(clausulas)}" if clausulas else ""
         lim_sql = f"LIMIT {int(limite)}" if limite is not None and limite > 0 else ""
+        orden_alerta = (
+            "CASE WHEN estado = 'ERROR' OR alerta_fecha != '' OR alerta_alabanza != '' THEN 0 ELSE 1 END ASC, "
+            if priorizar_alertas
+            else ""
+        )
         sql = (
             f"SELECT * FROM predicas {where} "
-            f"ORDER BY fecha_grabacion ASC, fecha_hora_grabacion ASC, id ASC {lim_sql}"
+            f"ORDER BY {orden_alerta}fecha_grabacion ASC, fecha_hora_grabacion ASC, id ASC {lim_sql}"
         )
         rows = self.conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
@@ -521,7 +587,6 @@ class RepositorioPredicas:
 
         texto = fuente.read_text(encoding="utf-8-sig")
         primera_linea = next((ln for ln in texto.splitlines() if ln.strip()), "")
-        # Excel en español puede guardar con ';' en lugar de ','
         delimitador = ";" if primera_linea.count(";") > primera_linea.count(",") else ","
 
         reader = csv.DictReader(texto.splitlines(), delimiter=delimitador)
@@ -542,7 +607,6 @@ class RepositorioPredicas:
                 continue
 
             if actual["estado"] in ("UPLOADED", "VERIFIED"):
-                # No modificar registros ya publicados
                 continue
 
             fecha = fila.get("fecha_grabacion") or actual["fecha_grabacion"]

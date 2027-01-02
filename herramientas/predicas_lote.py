@@ -1,14 +1,19 @@
-"""CLI unificado para procesar en lote grabaciones OBS de cultos y subir prédicas a YouTube.
+"""CLI unificado v1.3.0 para recortar/comprimir en lote grabaciones OBS y publicar en YouTube.
+
+Flujo prioritario: recortar y comprimir todo primero (calidad/peso óptimo + 0 quema de tokens),
+y luego subir manualmente (con fichas .txt + LISTA_SUBIDA_MANUAL.csv) o por YouTube Data API v3.
 
 Subcomandos:
   init-config    Crea `predicas_config.json` y estructura local del lote en `proyectos/<lote>/`
-  escanear       Escanea grabaciones OBS, extrae fechas reales, deduplica en SQLite y exporta CSV
-  analizar       Detecta y recorta alabanza (0 tokens IA) + Whisper parcial opcional + citas/título
+  escanear       Escanea grabaciones OBS, extrae fechas reales (anti-remux) y deduplica en SQLite
+  analizar       Detector acústico v2 + Whisper parcial + salto anuncios + `reporte_revision.html`
+  preview        Regenera `reporte_revision.html` offline (miniaturas + micro-audios 8 s inicio/fin)
   importar-plan  Importa correcciones/aprobaciones desde `plan_predicas.csv` a SQLite
-  renderizar     Comprime 1 vídeo a la vez (NVENC/CPU, -14 LUFS, overlays/intro/cierre opcionales)
-  subir          Sube por cupos diarios vía YouTube Data API v3 sin duplicados
-  estado         Muestra resumen compacto (ideal para VS Code / Codex / Gemini sin quemar tokens)
-  limpiar        Elimina SOLO MP4 renderizados ya confirmados en YouTube (jamás toca crudos OBS)
+  renderizar     Comprime 1 vídeo a la vez (NVENC 3-niveles, arreglo mono L/R, -14 LUFS, ficha .txt)
+  marcar-subido  Registra en SQLite vídeos subidos manualmente en YouTube Studio
+  subir          Sube opcionalmente por cupos diarios (~15/día) vía YouTube Data API v3
+  estado         Muestra resumen compacto priorizando alertas (ideal VS Code / Codex / Gemini)
+  limpiar        Elimina SOLO MP4 renderizados ya confirmados (jamás toca originales OBS)
 """
 
 from __future__ import annotations
@@ -30,7 +35,12 @@ from predicas_youtube.biblia_titulos import (  # noqa: E402
     analizar_texto_predica,
     construir_descripcion_youtube,
 )
-from predicas_youtube.compresor import PERFILES_COMPRESION, renderizar_predica  # noqa: E402
+from predicas_youtube.compresor import (  # noqa: E402
+    PERFILES_COMPRESION,
+    estimar_espacio_requerido_mib,
+    exportar_lista_manual_csv,
+    renderizar_predica,
+)
 from predicas_youtube.config import (  # noqa: E402
     cargar_config,
     crear_config_inicial,
@@ -46,6 +56,7 @@ from predicas_youtube.fechas import (  # noqa: E402
     nombre_archivo_mp4,
     obtener_fecha_grabacion,
 )
+from predicas_youtube.revision_html import generar_reporte_revision_html  # noqa: E402
 from predicas_youtube.subidor_youtube import (  # noqa: E402
     ErrorAutenticacionYouTube,
     ErrorDependenciasYouTube,
@@ -90,6 +101,13 @@ def _cargar_cfg_y_rutas(args: argparse.Namespace) -> tuple[dict[str, Any], dict[
     return cfg, rutas_lote(cfg, base=ROOT)
 
 
+def _escribir_log(ruta_log: Path, lineas: list[str]) -> None:
+    if not lineas:
+        return
+    ruta_log.parent.mkdir(parents=True, exist_ok=True)
+    ruta_log.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
 def cmd_init_config(args: argparse.Namespace) -> int:
     lote_dir = args.lote or "proyectos/lote_predicas"
     destino = args.config or str(Path(lote_dir) / "predicas_config.json")
@@ -105,8 +123,8 @@ def cmd_init_config(args: argparse.Namespace) -> int:
     )
     rutas = rutas_lote(cfg, base=ROOT)
     print(f"[OK] Configuración creada: {cfg_path}")
-    print(f"     Lote SQLite/CSV    : {rutas['lote']}")
-    print(f"     Credenciales OAuth : {rutas['client_secret']} (fuera de Git)")
+    print(f"     Lote SQLite/CSV/HTML: {rutas['lote']}")
+    print(f"     Credenciales OAuth  : {rutas['client_secret']} (opcional si subes por API)")
     return 0
 
 
@@ -125,6 +143,9 @@ def cmd_escanear(args: argparse.Namespace) -> int:
     recursivo = bool(cfg.get("recursivo", True)) if args.recursivo is None else bool(args.recursivo)
     iterador = carpeta.rglob("*") if recursivo else carpeta.glob("*")
     archivos = sorted(p for p in iterador if p.is_file() and p.suffix.lower() in exts)
+
+    an_cfg = cfg.get("analisis") or {}
+    pref_obs_remux = bool(an_cfg.get("preferir_nombre_obs_en_remux", True))
 
     nuevos = 0
     duplicados = 0
@@ -154,6 +175,7 @@ def cmd_escanear(args: argparse.Namespace) -> int:
                     metadata_probe=meta_tags,
                     tz_name=tz_name,
                     usar_ffprobe=(meta_tags is not None),
+                    preferir_nombre_obs_en_remux=pref_obs_remux,
                 )
                 huella = calcular_huella_rapida(archivo, duracion_s=dur_s)
                 _pid, es_nuevo = repo.registrar_descubierto(
@@ -190,12 +212,23 @@ def cmd_analizar(args: argparse.Namespace) -> int:
     cfg, rutas = _cargar_cfg_y_rutas(args)
     an_cfg = cfg.get("analisis") or {}
     rend_cfg = cfg.get("render") or {}
-    estados_obj = ["DISCOVERED", "ANALYZED", "ERROR"] if args.reanalizar else ["DISCOVERED"]
+
+    if args.reanalizar:
+        estados_obj = ["DISCOVERED", "ANALYZED", "ERROR"]
+    elif args.reintentar_errores:
+        estados_obj = ["ERROR"]
+    else:
+        estados_obj = ["DISCOVERED"]
+
     ids_filtro = _parsear_ids(args.ids)
     usar_whisper = bool(an_cfg.get("usar_whisper", True)) and (not args.sin_whisper)
+    saltar_anuncios = bool(an_cfg.get("saltar_anuncios_auto", True)) and (not args.sin_saltar_anuncios)
+    modelo_wh = args.modelo_whisper or str(an_cfg.get("whisper_modelo") or "large-v3-turbo")
+    generar_html = bool(an_cfg.get("generar_preview_html", True)) and (not args.sin_preview)
 
     procesados = 0
     errores = 0
+    lineas_log: list[str] = []
 
     with RepositorioPredicas(rutas["db"]) as repo:
         pendientes = repo.listar(estados=estados_obj, ids=ids_filtro, limite=args.limite)
@@ -222,6 +255,9 @@ def cmd_analizar(args: argparse.Namespace) -> int:
                 ini_s = det.inicio_predica_s
                 fin_s = det.fin_predica_s
                 extracto = ""
+                texto_ini = ""
+                texto_fin = ""
+                alertas_extra: list[str] = [det.alerta_alabanza] if det.alerta_alabanza else []
 
                 if usar_whisper:
                     wh = refinar_y_extraer_con_whisper(
@@ -231,19 +267,27 @@ def cmd_analizar(args: argparse.Namespace) -> int:
                         duracion_total_s=det.duracion_s or float(pred["duracion_origen_s"] or 0.0),
                         tuvo_alabanza_inicial=det.tuvo_alabanza_inicial,
                         tuvo_alabanza_final=det.tuvo_alabanza_final,
+                        scores_acusticos=det.scores_por_segundo,
                         ventana_borde_s=float(an_cfg.get("whisper_ventana_borde_s", 90.0)),
-                        extracto_inicio_s=float(an_cfg.get("whisper_extracto_inicio_s", 480.0)),
-                        modelo=str(an_cfg.get("whisper_modelo") or "large-v3-turbo"),
+                        extracto_inicio_s=float(an_cfg.get("whisper_extracto_inicio_s", 540.0)),
+                        saltar_anuncios_auto=saltar_anuncios,
+                        modelo=modelo_wh,
                         device=str(an_cfg.get("whisper_device") or "auto"),
                         compute_type=str(an_cfg.get("whisper_compute_type") or "int8_float16"),
                         idioma=str(cfg.get("idioma_youtube") or "es"),
+                        beam_size=int(an_cfg.get("whisper_beam_size", 1)),
                         sin_guardia_termica=bool(rend_cfg.get("sin_guardia_termica", False)),
                     )
                     if wh.usado:
                         ini_s = wh.inicio_refinado_s
                         fin_s = wh.fin_refinado_s
                         extracto = wh.extracto_texto
+                        texto_ini = wh.texto_inicio
+                        texto_fin = wh.texto_fin
+                        if wh.alerta_anuncios:
+                            alertas_extra.append(wh.alerta_anuncios)
 
+                alerta_final = "; ".join(a for a in alertas_extra if a)
                 tit_archivo = extraer_titulo_humano_de_nombre(origen.name)
                 predicador = pred.get("predicador") or str(cfg.get("predicador_default") or "")
                 meta = analizar_texto_predica(
@@ -261,30 +305,63 @@ def cmd_analizar(args: argparse.Namespace) -> int:
                     inicio_s=ini_s,
                     fin_s=fin_s,
                     confianza_corte=det.confianza,
-                    alerta_alabanza=det.alerta_alabanza,
+                    alerta_alabanza=alerta_final,
                     titulo_sugerido=meta["titulo_final"],
                     titulo_final=meta["titulo_final"],
                     versiculo_clave=meta["versiculo_clave"],
                     versiculos=meta["versiculos"],
                     descripcion=meta["descripcion"],
                     extracto_whisper=extracto,
+                    texto_inicio=texto_ini,
+                    texto_fin=texto_fin,
                     predicador=predicador,
                 )
                 procesados += 1
-                print(
+                linea = (
                     f"  [#{pid:03d}] {pred['fecha_grabacion']} | {formatear_mmss(ini_s)}-{formatear_mmss(fin_s)} "
                     f"(conf={det.confianza:.2f}) | {meta['titulo_final']}"
-                    + (f" | ALERTA: {det.alerta_alabanza}" if det.alerta_alabanza else "")
+                    + (f" | ALERTA: {alerta_final}" if alerta_final else "")
                 )
+                lineas_log.append(linea)
+                if not args.silencioso:
+                    print(linea)
             except Exception as exc:
                 errores += 1
                 repo.marcar_estado(pid, "ERROR", error=str(exc)[:500])
-                print(f"  [#{pid:03d} ERROR] {origen.name}: {exc}", file=sys.stderr)
+                msg_err = f"  [#{pid:03d} ERROR] {origen.name}: {exc}"
+                lineas_log.append(msg_err)
+                if not args.silencioso:
+                    print(msg_err, file=sys.stderr)
 
         csv_p = repo.exportar_plan_csv(rutas["csv"])
+        html_p = (
+            generar_reporte_revision_html(repo, rutas["lote"], generar_medios=True)
+            if generar_html
+            else None
+        )
 
-    print(f"[ANALIZAR OK] Analizados={procesados} | Errores={errores} | Revisa: {csv_p}")
+    _escribir_log(rutas["log"], lineas_log)
+    extra_html = f" | Revisión visual/audio: {html_p}" if html_p else ""
+    print(f"[ANALIZAR OK] Analizados={procesados} | Errores={errores} | CSV: {csv_p}{extra_html}")
     return 0 if errores == 0 else 1
+
+
+def cmd_preview(args: argparse.Namespace) -> int:
+    _cfg, rutas = _cargar_cfg_y_rutas(args)
+    if not rutas["db"].is_file():
+        print("[PREVIEW] No existe base SQLite todavía. Ejecuta `escanear` y `analizar`.", file=sys.stderr)
+        return 1
+    ids_filtro = _parsear_ids(args.ids)
+    with RepositorioPredicas(rutas["db"]) as repo:
+        html_p = generar_reporte_revision_html(
+            repo,
+            rutas["lote"],
+            generar_medios=not bool(args.sin_medios),
+            forzar_medios=bool(args.forzar),
+            ids=ids_filtro,
+        )
+    print(f"[PREVIEW OK] Abre en tu navegador: {html_p}")
+    return 0
 
 
 def cmd_importar_plan(args: argparse.Namespace) -> int:
@@ -318,6 +395,8 @@ def cmd_importar_plan(args: argparse.Namespace) -> int:
             reconstruir_descripcion=_reconstruir_desc,
         )
         repo.exportar_plan_csv(rutas["csv"])
+        if rutas["reporte_html"].is_file():
+            generar_reporte_revision_html(repo, rutas["lote"], generar_medios=False)
 
     print(
         f"[PLAN IMPORTADO] Actualizados={res['actualizados']} | Aprobados={res['aprobados']} | "
@@ -328,12 +407,25 @@ def cmd_importar_plan(args: argparse.Namespace) -> int:
     return 0 if not res["errores"] else 1
 
 
+def verificar_espacio_disco_render(
+    destino_dir: Path,
+    pendientes: list[dict[str, Any]],
+    perfil_nombre: str,
+) -> tuple[bool, float, float]:
+    """Comprueba si hay suficiente espacio libre en disco. Devuelve `(ok, libre_mib, estimado_mib)`."""
+    destino_dir.mkdir(parents=True, exist_ok=True)
+    libre_mib = round(shutil.disk_usage(str(destino_dir)).free / (1024.0 * 1024.0), 1)
+    estimado_mib = estimar_espacio_requerido_mib(pendientes, perfil_nombre)
+    return (libre_mib >= estimado_mib + 512.0), libre_mib, estimado_mib
+
+
 def cmd_renderizar(args: argparse.Namespace) -> int:
     cfg, rutas = _cargar_cfg_y_rutas(args)
     rend_cfg = dict(cfg.get("render") or {})
     ids_filtro = _parsear_ids(args.ids)
+    estados_obj = ["APPROVED", "ERROR"] if args.reintentar_errores else ["APPROVED"]
+    perfil_ef = args.perfil or str(rend_cfg.get("perfil") or "ligero_hevc")
 
-    # Resolver rutas relativas de intro/cierre/logo/fuente respecto al repo
     for clave_ruta in ("intro_video", "cierre_video", "logo_png", "fuente_overlay"):
         val = str(rend_cfg.get(clave_ruta) or "").strip()
         if val:
@@ -342,27 +434,43 @@ def cmd_renderizar(args: argparse.Namespace) -> int:
     rutas["renderizados"].mkdir(parents=True, exist_ok=True)
     renderizados = 0
     errores = 0
+    lineas_log: list[str] = []
 
     with RepositorioPredicas(rutas["db"]) as repo:
-        pendientes = repo.listar(estados=["APPROVED"], ids=ids_filtro, limite=args.limite)
+        pendientes = repo.listar(estados=estados_obj, ids=ids_filtro, limite=args.limite)
         if not pendientes:
-            print("[RENDERIZAR] Sin prédicas en estado APPROVED.")
+            print("[RENDERIZAR] Sin prédicas pendientes en cola.")
             return 0
+
+        if not args.dry_run and not args.ignorar_espacio:
+            ok_esp, libre_mib, est_mib = verificar_espacio_disco_render(rutas["renderizados"], pendientes, perfil_ef)
+            if not ok_esp:
+                print(
+                    f"[ERROR DISCO] Espacio libre insuficiente ({libre_mib:.0f} MiB) para estimación del lote "
+                    f"({est_mib:.0f} MiB). Libera espacio, usa --limite o añade --ignorar-espacio.",
+                    file=sys.stderr,
+                )
+                return 2
+
+        etiquetas = [str(t) for t in (cfg.get("etiquetas_default") or []) if str(t).strip()]
 
         for pred in pendientes:
             pid = int(pred["id"])
             titulo = pred.get("titulo_final") or pred.get("titulo_sugerido") or "Predicación"
             nombre_mp4 = nombre_archivo_mp4(pred["fecha_grabacion"], titulo)
             destino = rutas["renderizados"] / nombre_mp4
-            # Evitar colisión si hubo 2 cultos el mismo día con el mismo título
-            if destino.exists() and str(destino.resolve()) != str(Path(pred.get("ruta_render") or "").resolve() if pred.get("ruta_render") else ""):
+            ruta_prev = str(Path(pred["ruta_render"]).resolve()) if pred.get("ruta_render") else ""
+            if destino.exists() and str(destino.resolve()) != ruta_prev:
                 destino = rutas["renderizados"] / f"{destino.stem}_{pid:03d}.mp4"
 
             if args.dry_run:
-                print(
+                linea = (
                     f"  [DRY-RUN #{pid:03d}] {pred['nombre_origen']} "
                     f"({formatear_mmss(pred['inicio_s'])}-{formatear_mmss(pred['fin_s'])}) -> {destino.name}"
                 )
+                lineas_log.append(linea)
+                if not args.silencioso:
+                    print(linea)
                 renderizados += 1
                 continue
 
@@ -379,22 +487,83 @@ def cmd_renderizar(args: argparse.Namespace) -> int:
                     formato_fecha=str(cfg.get("formato_fecha_titulo") or "YYYY-MM-DD"),
                     perfil_override=args.perfil,
                     forzar_cpu=bool(args.cpu),
+                    descripcion_ficha=pred.get("descripcion") or "",
+                    etiquetas_ficha=etiquetas,
+                    versiculo_ficha=pred.get("versiculo_clave") or "",
                 )
-                repo.registrar_render(pid, res.ruta_salida, res.tamano_bytes, res.duracion_s)
+                repo.registrar_render(
+                    pid,
+                    res.ruta_salida,
+                    res.tamano_bytes,
+                    res.duracion_s,
+                    canal_audio_corregido=res.canal_audio_corregido,
+                )
                 renderizados += 1
-                print(
+                extra_a = f" | audio:{res.canal_audio_corregido}" if res.canal_audio_corregido else ""
+                linea = (
                     f"  [OK #{pid:03d}] {res.ruta_salida.name} | {res.tamano_bytes / (1024 * 1024):.1f} MiB | "
-                    f"{formatear_mmss(res.duracion_s)} | {res.codec_usado}"
+                    f"{formatear_mmss(res.duracion_s)} | {res.codec_usado}{extra_a}"
                 )
+                lineas_log.append(linea)
+                if not args.silencioso:
+                    print(linea)
             except Exception as exc:
                 errores += 1
                 repo.marcar_estado(pid, "ERROR", error=str(exc)[:500])
-                print(f"  [ERROR #{pid:03d}] {exc}", file=sys.stderr)
+                msg_err = f"  [ERROR #{pid:03d}] {exc}"
+                lineas_log.append(msg_err)
+                if not args.silencioso:
+                    print(msg_err, file=sys.stderr)
 
-        repo.exportar_plan_csv(rutas["csv"])
+        if not args.dry_run:
+            repo.exportar_plan_csv(rutas["csv"])
+            exportar_lista_manual_csv(
+                repo.listar(estados=["RENDERED", "UPLOADED", "VERIFIED"]),
+                rutas["lista_manual_csv"],
+                etiquetas_default=etiquetas,
+            )
+            if rutas["reporte_html"].is_file():
+                generar_reporte_revision_html(repo, rutas["lote"], generar_medios=False)
 
-    print(f"[RENDERIZAR FIN] Procesados={renderizados} | Errores={errores}")
+    _escribir_log(rutas["log"], lineas_log)
+    print(
+        f"[RENDERIZAR FIN] Procesados={renderizados} | Errores={errores} | "
+        f"Carpeta MP4+.txt: {rutas['renderizados']}"
+    )
     return 0 if errores == 0 else 1
+
+
+def cmd_marcar_subido(args: argparse.Namespace) -> int:
+    _cfg, rutas = _cargar_cfg_y_rutas(args)
+    if not rutas["db"].is_file():
+        print("[MARCAR-SUBIDO] No existe base SQLite del lote.", file=sys.stderr)
+        return 1
+    ids_filtro = _parsear_ids(args.ids)
+    if not ids_filtro and not args.todos_renderizados:
+        print("[ERROR] Especifica --ids 1,2,5-8 o --todos-renderizados.", file=sys.stderr)
+        return 1
+
+    marcados = 0
+    limpiados = 0
+    with RepositorioPredicas(rutas["db"]) as repo:
+        objetivos = repo.listar(estados=["RENDERED"] if args.todos_renderizados else None, ids=ids_filtro)
+        for pred in objetivos:
+            pid = int(pred["id"])
+            if pred["estado"] in ("UPLOADED", "VERIFIED"):
+                continue
+            repo.registrar_subida_manual(pid, youtube_url=args.url or "")
+            marcados += 1
+            if args.limpiar:
+                ok_l, _ = limpiar_render_seguro(
+                    repo.obtener(pid) or pred,
+                    repo,
+                    renderizados_dir=rutas["renderizados"],
+                )
+                if ok_l:
+                    limpiados += 1
+        repo.exportar_plan_csv(rutas["csv"])
+    print(f"[MARCAR-SUBIDO OK] Registrados como subidos manualmente={marcados} | MP4 limpiados={limpiados}")
+    return 0
 
 
 def cmd_subir(args: argparse.Namespace) -> int:
@@ -457,7 +626,11 @@ def cmd_estado(args: argparse.Namespace) -> int:
 
     with RepositorioPredicas(rutas["db"]) as repo:
         res = repo.resumen_estados()
-        proximos = repo.listar(estados=["DISCOVERED", "ANALYZED", "APPROVED", "RENDERED", "ERROR"], limite=8)
+        proximos = repo.listar(
+            estados=["DISCOVERED", "ANALYZED", "APPROVED", "RENDERED", "ERROR"],
+            limite=8,
+            priorizar_alertas=True,
+        )
         if args.json:
             print(json.dumps({"resumen": res, "proximos": proximos}, ensure_ascii=False, indent=2))
             return 0
@@ -472,14 +645,15 @@ def cmd_estado(args: argparse.Namespace) -> int:
             f"RENDERED={est['RENDERED']} | UPLOADED={est['UPLOADED']} | VERIFIED={est['VERIFIED']} | "
             f"ERROR={est['ERROR']} | SKIPPED={est['SKIPPED']}"
         )
+        html_txt = f" | HTML: {rutas['reporte_html'].name}" if rutas["reporte_html"].is_file() else ""
         print(
             f"  Alertas pendientes -> fecha={res['alertas_fecha']} | alabanza={res['alertas_alabanza']} | "
-            f"CSV: {rutas['csv']}"
+            f"CSV: {rutas['csv']}{html_txt}"
         )
         if args.detalle or proximos:
-            print("  Próximos en cola (orden cronológico):")
+            print("  Prioridad en cola (alertas primero, luego orden cronológico):")
             for r in proximos:
-                al = " [!]" if (r["alerta_fecha"] or r["alerta_alabanza"]) else ""
+                al = " [!]" if (r["alerta_fecha"] or r["alerta_alabanza"] or r["estado"] == "ERROR") else ""
                 print(
                     f"    #{r['id']:03d} [{r['estado']:<10}] {r['fecha_grabacion']} "
                     f"{formatear_mmss(r['inicio_s'])}-{formatear_mmss(r['fin_s'])} "
@@ -522,11 +696,11 @@ def cmd_limpiar(args: argparse.Namespace) -> int:
             bytes_c = sum(p.stat().st_size for p in archivos_cache)
             bytes_lib += bytes_c
             if dry_run:
-                print(f"  [DRY-RUN] Limpiaría caché de análisis: {len(archivos_cache)} archivo(s).")
+                print(f"  [DRY-RUN] Limpiaría caché de análisis/previews: {len(archivos_cache)} archivo(s).")
             else:
                 shutil.rmtree(rutas["cache"], ignore_errors=True)
                 rutas["cache"].mkdir(parents=True, exist_ok=True)
-                print(f"  [OK] Caché de análisis limpiada: {len(archivos_cache)} archivo(s).")
+                print(f"  [OK] Caché de análisis/previews limpiada: {len(archivos_cache)} archivo(s).")
 
     modo = "SIMULACIÓN (añade --aplicar para ejecutar)" if dry_run else "COMPLETADO"
     print(f"[LIMPIAR · {modo}] MP4 subidos={eliminados} | Liberado={bytes_lib / (1024 * 1024):.1f} MiB | Originales OBS 100 % intactos.")
@@ -536,7 +710,7 @@ def cmd_limpiar(args: argparse.Namespace) -> int:
 def construir_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="predicas_lote.py",
-        description="Pipeline local de prédicas OBS -> recorte anti-alabanza -> compresión -> YouTube API v3.",
+        description="Pipeline local de prédicas OBS -> recorte anti-alabanza -> compresión ligera -> subida manual o API v3.",
     )
     parser.add_argument("--config", help="Ruta a predicas_config.json (por defecto proyectos/<lote>/predicas_config.json).")
     parser.add_argument("--lote", help="Carpeta del lote (ej. proyectos/lote_predicas).")
@@ -555,12 +729,23 @@ def construir_parser() -> argparse.ArgumentParser:
     p_esc.add_argument("--recursivo", action=argparse.BooleanOptionalAction, default=None, help="Buscar en subcarpetas.")
     p_esc.set_defaults(func=cmd_escanear)
 
-    p_an = sub.add_parser("analizar", help="Detecta alabanza, refina bordes con Whisper parcial y extrae título/citas.")
+    p_an = sub.add_parser("analizar", help="Detector acústico v2 + Whisper parcial + salto anuncios + reporte HTML.")
     p_an.add_argument("--limite", type=int, help="Máximo de vídeos a analizar en esta ejecución.")
     p_an.add_argument("--ids", help="IDs concretos a analizar (ej. 1,2,5-8).")
     p_an.add_argument("--sin-whisper", action="store_true", help="Usar solo detector acústico (0 GPU / más rápido).")
+    p_an.add_argument("--modelo-whisper", help="Sobrescribe modelo Whisper (ej. small, medium, large-v3-turbo).")
+    p_an.add_argument("--sin-saltar-anuncios", action="store_true", help="Solo alertar anuncios sin desplazar inicio_s.")
+    p_an.add_argument("--sin-preview", action="store_true", help="No generar miniaturas/micro-audios del HTML.")
+    p_an.add_argument("--reintentar-errores", action="store_true", help="Re-analizar únicamente registros en ERROR.")
     p_an.add_argument("--reanalizar", action="store_true", help="Re-analizar también registros ya ANALYZED o ERROR.")
+    p_an.add_argument("--silencioso", action="store_true", help="Salida compacta (3 líneas; detalle en ultimo_proceso.log).")
     p_an.set_defaults(func=cmd_analizar)
+
+    p_prev = sub.add_parser("preview", help="Genera reporte_revision.html offline (miniaturas + audio 8 s de bordes).")
+    p_prev.add_argument("--ids", help="IDs concretos (ej. 1,4-6).")
+    p_prev.add_argument("--forzar", action="store_true", help="Regenerar miniaturas y micro-audios aunque ya existan.")
+    p_prev.add_argument("--sin-medios", action="store_true", help="Solo regenerar el HTML sin llamar a FFmpeg.")
+    p_prev.set_defaults(func=cmd_preview)
 
     p_imp = sub.add_parser("importar-plan", help="Importa revisiones y aprobaciones desde plan_predicas.csv.")
     p_imp.add_argument("--csv", help="Ruta alternativa al CSV.")
@@ -568,15 +753,25 @@ def construir_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("--aprobar-todo", action="store_true", help="Aprueba todas las filas pendientes válidas.")
     p_imp.set_defaults(func=cmd_importar_plan)
 
-    p_ren = sub.add_parser("renderizar", help="Recorta y comprime 1 vídeo a la vez (NVENC/CPU, -14 LUFS).")
+    p_ren = sub.add_parser("renderizar", help="Recorta y comprime 1 vídeo a la vez (NVENC/CPU, -14 LUFS, ficha .txt).")
     p_ren.add_argument("--limite", type=int, help="Máximo de vídeos a renderizar.")
     p_ren.add_argument("--ids", help="IDs concretos (ej. 1,4-6).")
     p_ren.add_argument("--perfil", choices=sorted(PERFILES_COMPRESION.keys()), help="Sobrescribe el perfil de compresión.")
     p_ren.add_argument("--cpu", action="store_true", help="Forzar codificación CPU (libx265/libx264).")
+    p_ren.add_argument("--reintentar-errores", action="store_true", help="Incluir registros en ERROR además de APPROVED.")
+    p_ren.add_argument("--ignorar-espacio", action="store_true", help="Omitir comprobación preventiva de disco libre.")
+    p_ren.add_argument("--silencioso", action="store_true", help="Salida compacta (detalle en ultimo_proceso.log).")
     p_ren.add_argument("--dry-run", action="store_true", help="Simular sin codificar.")
     p_ren.set_defaults(func=cmd_renderizar)
 
-    p_sub = sub.add_parser("subir", help="Sube vídeos RENDERED por cupos diarios vía YouTube Data API v3.")
+    p_man = sub.add_parser("marcar-subido", help="Registra en SQLite vídeos subidos manualmente en YouTube Studio.")
+    p_man.add_argument("--ids", help="IDs concretos subidos a mano (ej. 1,2,5-10).")
+    p_man.add_argument("--todos-renderizados", action="store_true", help="Marca todos los RENDERED actuales como subidos.")
+    p_man.add_argument("--url", help="URL de YouTube opcional (cuando marcas 1 vídeo individual).")
+    p_man.add_argument("--limpiar", action="store_true", help="Borra el MP4 renderizado tras marcarlo subido (jamás crudos OBS).")
+    p_man.set_defaults(func=cmd_marcar_subido)
+
+    p_sub = sub.add_parser("subir", help="Sube opcionalmente vídeos RENDERED por cupos diarios vía YouTube API v3.")
     p_sub.add_argument("--limite", type=int, help="Cupo diario máximo (por defecto 15).")
     p_sub.add_argument("--privacidad", choices=["unlisted", "private", "public"], help="Privacidad de publicación.")
     p_sub.add_argument("--programar-desde", help="Fecha/hora inicio para publishAt (ej. '2026-05-01 19:00').")
@@ -589,14 +784,14 @@ def construir_parser() -> argparse.ArgumentParser:
     p_sub.add_argument("--dry-run", action="store_true", help="Simular cola de subida sin llamar a YouTube.")
     p_sub.set_defaults(func=cmd_subir)
 
-    p_est = sub.add_parser("estado", help="Muestra resumen compacto del lote.")
-    p_est.add_argument("--detalle", action="store_true", help="Incluir lista de próximos vídeos en cola.")
+    p_est = sub.add_parser("estado", help="Muestra resumen compacto del lote (prioriza alertas).")
+    p_est.add_argument("--detalle", action="store_true", help="Incluir lista priorizada en cola.")
     p_est.add_argument("--json", action="store_true", help="Salida JSON estructurada.")
     p_est.set_defaults(func=cmd_estado)
 
     p_lim = sub.add_parser("limpiar", help="Elimina SOLO MP4 renderizados ya subidos (jamás toca originales OBS).")
     p_lim.add_argument("--aplicar", action="store_true", help="Ejecuta el borrado (sin este flag solo simula).")
-    p_lim.add_argument("--cache", action="store_true", help="También vacía cache_analisis/.")
+    p_lim.add_argument("--cache", action="store_true", help="También vacía cache_analisis/ (incluyendo previews).")
     p_lim.set_defaults(func=cmd_limpiar)
 
     return parser
@@ -609,20 +804,46 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _reexec_en_venv_predicas_si_conviene() -> None:
+    """Solo delega al venv `predicas` en subcomandos que realmente usan NumPy o YouTube API."""
     import os
     import subprocess
     from _entorno import buscar_python_predicas
 
     if os.environ.get("PREDICAS_NO_REEXEC") == "1":
         return
+    _args = sys.argv[1:]
+    subcmd = ""
+    idx = 0
+    while idx < len(_args):
+        tok = _args[idx]
+        if tok in ("--config", "--lote"):
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        subcmd = tok
+        break
+    if subcmd not in ("analizar", "subir"):
+        return
+
     ppy = buscar_python_predicas(ROOT)
     if ppy is None or Path(sys.executable).resolve() == ppy.resolve():
         return
-    # Si faltan dependencias opcionales (YouTube API o NumPy), delegar al venv ligero `predicas`
-    try:
-        import googleapiclient  # noqa: F401
-        import numpy  # noqa: F401
-    except ImportError:
+
+    necesita = False
+    if subcmd == "subir":
+        try:
+            import googleapiclient  # noqa: F401
+        except ImportError:
+            necesita = True
+    elif subcmd == "analizar":
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            necesita = True
+
+    if necesita:
         env = dict(os.environ, PREDICAS_NO_REEXEC="1")
         raise SystemExit(
             subprocess.call([str(ppy), "-B", str(Path(__file__).resolve()), *sys.argv[1:]], env=env)
